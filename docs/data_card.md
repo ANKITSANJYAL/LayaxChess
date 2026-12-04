@@ -1,6 +1,6 @@
 # Data card: LaneRunner Stage-1 dataset (planner-labelled states)
 
-Run: `runs/20261204-144555_stage2_data` (config `configs/data/stage2.yaml`; files in `data/`).
+Run: `runs/20261204-145413_stage2_data` (config `configs/data/stage2.yaml`; files in `data/`).
 Synthetic data we generated ourselves. No personal data. Licence: same as the repo.
 
 ## What one example is

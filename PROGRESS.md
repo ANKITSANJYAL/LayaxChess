@@ -1,38 +1,39 @@
 # PROGRESS (hand-off between sessions; ≤40 lines; overwrite this file, don't append to it)
-Stage: 2 (Data), DONE. Next: Stage 3 (Baselines + eval harness)
+Stage: 3 (Baselines + eval harness), DONE. Next: Stage 4 (Fine-tune)
 Updated: 2026-12-04
 
 ## Done
-- Stage 0: notes, docs/00_plan.md, docs/00_recon.md
-- Stage 1: game, generator, exact planner, renderer (docs/01_game.md; clean re-run runs/20261204-143430_stage1_check)
-- Stage 2: obs/{window,encode,tokens}, data/{rollout,items,build}; docs/02_data.md + docs/data_card.md.
-  Dataset: runs/20261204-144555_stage2_data/data/{split}.{records,r1,r2}.jsonl (gitignored; regenerate with the build).
-  37 tests (35 fast ~5 s, 2 slow).
+- Stages 0–2: plan, game + planner, dataset (clean re-run runs/20261204-145413_stage2_data, byte-identical)
+- Stage 3: eval/{metrics,offline,closed_loop,realtime,policies,figures,run}.py; configs/eval/stage3.yaml; docs/03_metrics.md.
+  laya 0.5.12 + torch 2.15 + matplotlib installed (user approved laya). Paid LLM: user said skip.
+  50 tests (46 fast ~5.4 s, 4 slow). Token counter == laya build_sequence (600 seqs).
 
-## Next (Stage 3: baselines + eval harness)
-0. Re-run `python -m lanerunner.data.build --config configs/data/stage2.yaml` on the committed code (clean hash); update run ids in docs/02_data.md + data_card.md
-1. eval/offline.py: opt/fatal/acc, NLL, Brier, ECE15, reliability, selective@{.5,.7,.9}; weighted + unweighted; per-tier breakdown
-2. eval/closed_loop.py on 50 levels from seeds 500,000+ (in-dist game = default + in_dist_overrides); deaths broken down by cause/tier
-3. eval/realtime.py (rules pinned in docs/01_game.md); policies get a Window via `WindowPolicy` (never a Level)
-4. Policies: stay, random, heuristic, zero-shot Laya R1/R2 (needs `laya` + torch: ask first, heavyweight dep). Paid LLM: ask
-5. docs/03_metrics.md. Check our token count against laya's `build_sequence` once laya is installed
+## Next (Stage 4: fine-tune; docs/SPEC.md §4)
+0. Re-run `python -m lanerunner.eval.run --config configs/eval/stage3.yaml` on committed code (clean hash); update the run id in docs/03
+1. Spike: fine-tuned checkpoint loads with `laya.load` and passes `noulxp check`
+2. Adapt the notebook loop into train/ script (frogger recipe); R2 first; option shuffling is in data/items.py
+3. Smoke on MPS with tiny data; then ask before RunPod (runpod-run skill)
+4. Eval the checkpoint with configs/eval (kind: laya, model: <ckpt path>)
 
 ## Open questions
-- Does our fine-tuned checkpoint load with `laya.load` and pass `noulxp check`? (Stage 4 spike, first item)
-- Real GPU throughput (Stage 4); frogger ε / batch size / RLCD weights (unknown)
+- Laya output probs are rounded to 1e-4 (agent.py:1514): Stage 5 temperature fitting needs raw logits
+- Two ECEs (opt vs acc event) disagree on tied labels: pick the Stage 5 calibration target
+- Option-order permutation check (plan risk 5) not done yet
+- Real GPU throughput; frogger ε / batch size / RLCD weights
 - systemone manifest `evaluation` schema; registry acceptance of runtime.standard noulxp/0.1
-- Rare killer candidate: "only stay is safe" = 9/50,750 train states. Watch it in the death breakdown
 
-## Key numbers (runs/20261204-144555_stage2_data; dirty hash, re-run pending)
-| split | states | danger rate | single_safe | all_fatal | survival gap | max tok R1/R2 |
-|---|---|---|---|---|---|---|
-| train | 50,750 (58,316 weighted) | 0.628 | 0.151 | 0.008 | 0.000 | 240/260 |
-| test | 5,128 | 0.628 | 0.149 | 0.009 | 0.000 | 240/256 |
-| OOD | 5,186 | 0.767 | 0.233 | 0.013 | 0.000 | 240/264 |
-Generator fallback rate 0.000. Window overlap with train: test 0.2 %, OOD 0. Parity slice: data/val_parity_ids.json (400).
+## Key numbers (runs/20261204-152033_stage3_baselines; dirty hash, re-run pending)
+| policy | test opt | test fatal | ECE (opt) | closed-loop dist (in-dist) | death |
+|---|---|---|---|---|---|
+| stay | 0.675 | 0.251 | 0.285 | 10.4 ± 3.8 | 1.00 |
+| heuristic | 0.921 | 0.009 | 0.039 | 104.0 ± 87.5 | 0.94 |
+| laya R1 zero-shot | 0.734 | 0.188 | 0.352 | 14.2 ± 7.8 | 1.00 |
+| laya R2 zero-shot | 0.668 | 0.259 | 0.311 | 10.4 ± 3.8 (= stay) | 1.00 |
+Laya latency on MPS: p50 43–49 ms (0 lost ticks in real time). Heuristic at a simulated 0.5 s: 11.8 rows.
+Lesson: offline opt-rate is not closed-loop survival (heuristic: 92 % opt but 47/50 deaths).
 
 ## Budget ledger (RunPod: $15 cap, $6 target)
 spent: $0.00
 
 ## Pointers
-plan docs/00_plan.md · stage docs docs/0{1,2}_*.md · data card docs/data_card.md · notes docs/notes/ · spec docs/SPEC.md
+plan docs/00_plan.md · stage docs docs/0{1,2,3}_*.md · data card docs/data_card.md · notes docs/notes/ · spec docs/SPEC.md

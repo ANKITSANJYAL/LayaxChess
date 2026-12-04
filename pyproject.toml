@@ -4,6 +4,8 @@ version = "0.0.1"
 description = "LaneRunner endless runner + fine-tuning the Laya decision model to play it"
 requires-python = ">=3.12,<3.13"
 dependencies = [
+    "laya==0.5.12",
+    "matplotlib>=3.11.2",
     "pillow>=13.0.0",
     "pyyaml>=6.0.4",
     "tokenizers>=0.23.3",

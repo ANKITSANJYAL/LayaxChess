@@ -44,7 +44,7 @@ holds by construction, and tests check it.
 - **R2 wording shortened** ("low", "high" + legend) so that even an impossible all-hazard window fits
   under the 300-token cap (tested).
 
-## Numbers (`runs/20261204-144555_stage2_data/metrics.json`; details in docs/data_card.md)
+## Numbers (`runs/20261204-145413_stage2_data/metrics.json`; details in docs/data_card.md)
 | split | levels | states | danger rate | single_safe | all_fatal | deaths / 100 rows |
 |---|---|---|---|---|---|---|
 | train | 1,700 | 50,750 (58,316 rows weighted) | 0.628 | 0.151 | 0.008 | 5.35 |
@@ -66,7 +66,7 @@ holds by construction, and tests check it.
 - Negative/neutral results:
   - The danger rate under ε-play (0.628, in-distribution game) is close to the planner path's (0.637, default game).
     Both the policy and the game differ, so this is no causal claim.
-  - The run was made on uncommitted code (`git_hash` ends in `-dirty`). Re-run after the commit; it is deterministic.
+  - Re-run on the committed code (4ee2d36, clean hash) as `runs/20261204-145413_stage2_data`: byte-identical JSONL and metrics to the earlier dirty-hash run (deterministic).
 
 ## Reproduce
 ```

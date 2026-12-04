@@ -1,0 +1,30 @@
+# uv run python -m lanerunner.eval.run --config configs/eval/stage3.yaml
+name: stage3_baselines
+seed: 0
+data_config: configs/data/stage2.yaml          # game overrides, tier weights
+data_run: runs/20261204-145413_stage2_data     # clean-hash dataset (4ee2d36)
+
+offline:
+  splits: [test, ood]
+  ece_bins: 15
+  thresholds: [0.5, 0.7, 0.9]
+  prob_floor: 1.0e-6     # p floor inside log for NLL only
+  tie_seed: 0            # argmax tie-break RNG
+
+closed_loop:             # turn-based: the game waits for every decision
+  games:                 # seeds from the reserved closed_loop_eval block (500,000+)
+    in_dist: {split_like: test, seed_start: 500000, n_levels: 50}
+    ood:     {split_like: ood,  seed_start: 550000, n_levels: 50}
+
+realtime:                # the game advances by the measured latency of each decision
+  games:
+    in_dist: {split_like: test, seed_start: 500000, n_levels: 50}
+
+policies:
+  - {name: stay, kind: stay, smoothing: 0.05}
+  - {name: random, kind: random, seed: 0}
+  - {name: heuristic, kind: heuristic, smoothing: 0.05}
+  - {name: laya_r1, kind: laya, rep: r1, model: convaiinnovations/laya, device: null, batch_size: 32}
+  - {name: laya_r2, kind: laya, rep: r2, model: convaiinnovations/laya, device: null, batch_size: 32}
+  # real-time sanity row: the same heuristic, pretending to think for 0.5 s per decision
+  - {name: heuristic_500ms, kind: heuristic, smoothing: 0.05, latency_override_s: 0.5, sections: [realtime]}
