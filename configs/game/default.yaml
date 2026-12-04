@@ -1,0 +1,34 @@
+# LaneRunner rules + generator (pinned in docs/01_game.md). Single source of truth: no defaults in code.
+n_lanes: 3
+view: 10              # V: rows ahead the model may see
+horizon: 10           # H: planner look-ahead for labels (H = V, so labels use only visible rows)
+jump_ticks: 2         # rows spent airborne after `jump`
+duck_ticks: 2         # rows spent ducking after `duck`
+start_lane: 1
+level_rows: 300       # playable rows; the episode is won at tick == level_rows
+
+# speed: real-time tick rate (ticks/s); game logic is always 1 row per tick
+tick_rate_start: 4.0
+tick_rate_per_100_rows: 1.0
+tick_rate_max: 10.0
+
+# generator
+safe_start_rows: 6            # empty rows before the first obstacle
+gap_prob_start: 0.55          # P(another empty row) between segments, early (higher = sparser)
+gap_prob_per_100_rows: -0.12  # ramp: fewer gaps as distance grows
+gap_prob_min: 0.15
+coin_prob: 0.10               # per empty cell
+max_resample: 30              # tries before falling back to an empty row
+train_len_min: 3
+train_len_max: 6
+train_second_prob: 0.35       # P(a second, offset train in another lane)
+train_side_obstacle_prob: 0.15  # per free cell inside a train segment: low/high barrier
+segment_weights:              # relative frequency of obstacle segments
+  single: 4
+  double: 3
+  triple: 1
+  train: 2
+blocker_weights:              # cell type mix for single/double/triple segments
+  low: 3
+  high: 3
+  wall: 2

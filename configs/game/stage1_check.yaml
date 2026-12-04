@@ -1,0 +1,13 @@
+# python -m lanerunner.planner.check --config configs/game/stage1_check.yaml
+name: stage1_check
+game_config: configs/game/default.yaml
+seeds_start: 0
+n_seeds: 1000
+workers: 8
+policy_seed: 0          # tie-break RNG of the H-step planner
+log_every: 100          # console summary every N levels
+gif:
+  seed: 7
+  max_frames: 160
+  fps: 6
+  cell_px: 40
