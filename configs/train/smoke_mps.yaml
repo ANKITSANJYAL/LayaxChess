@@ -1,0 +1,42 @@
+# uv run python -m lanerunner.train.finetune --config configs/train/smoke_mps.yaml
+# Local smoke (plan: ~64 states, 20 steps): checks the loop runs, loss is finite, the checkpoint
+# saves and reloads with laya.load, and measures samples/s on this Mac. Free.
+name: smoke_mps
+seed: 0
+base_model: convaiinnovations/laya
+base_revision: ed6524f5ce8961e6b8dbd25004fa9b8ac8e80ec5
+data_dir: runs/20261204-145413_stage2_data/data
+rep: r2
+train_limit: 64
+val_n: 32
+val_seed: 20260922
+
+max_len: 512
+head_max_len: 192
+
+epochs: 1
+micro_batch: 4
+grad_accum: 2
+encoder_lr: 2.5e-5
+head_lr: 1.0e-4
+min_lr: 1.0e-6
+weight_decay: 0.01
+grad_clip: 1.0
+loss: rlcd
+rl_samples: 4
+sigma_start: 0.4
+sigma_end: 0.1
+w_sph: 0.75
+w_rps: 1.0
+shuffle_options: [choice]
+
+device: auto
+amp_dtype: none
+gradient_checkpointing: true
+
+log_every: 5
+abort_check_step: null
+expected_minutes: null
+abort_factor: 1.5
+max_steps: 20
+save_every_epoch: false

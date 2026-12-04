@@ -169,6 +169,11 @@ The exact Laya file (validation/laya-typed-decisions/template.json:1-69), conden
 - noulxp needs Python ≥3.11; our 3.12 is fine. The `laya` extra pins laya 0.3.5, which may differ from the version we train with.
 - The validation packages use the old names (`odxp.json`, `odxp/0.1`). New tools must write `noulxp.json` and `noulxp/0.1` (SPEC.md:254-258).
 
+- VERIFIED by our Stage 4 spike (2026-12-04, runs/20261204-155758_smoke_mps checkpoint): export + generate +
+  validate pass; `check` = 51/52, the one FAIL is r51 (`empty-instructions`, requests-0.1 line 51). laya 0.5.12
+  refuses empty `instructions` (ValueError); the noulxp 0.5.0 ONNX runtime answers it. A runtime-version rule,
+  not the weights. Stage 7 must resolve it (custom request set without r51, or an upstream fix).
+
 ## Open questions
 - Does a fine-tune from the Kaggle notebook save rl_agent_config.json plus encoder/ in the layout `laya.load` expects? UNVERIFIED: I did not read laya's source.
 - Laya's head renders as "choice question: ...". Do our R1 and R2 JSON states fit within budgets.total? That depends on the checkpoint's `max_len`.

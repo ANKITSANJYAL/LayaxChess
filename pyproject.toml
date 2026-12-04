@@ -12,7 +12,11 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "ruff>=0.8"]
+dev = [
+    "noulxp[export,onnx]",
+    "pytest>=8",
+    "ruff>=0.8",
+]
 
 [tool.ruff]
 line-length = 100
@@ -31,3 +35,6 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/lanerunner"]
+
+[tool.uv.sources]
+noulxp = { git = "https://github.com/systemonemodels/noulxp", rev = "098a8191c3e4e1f14e5e6cf418bfbbbd4a5acc10" }

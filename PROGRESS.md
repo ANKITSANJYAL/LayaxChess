@@ -1,28 +1,29 @@
 # PROGRESS (hand-off between sessions; ≤40 lines; overwrite this file, don't append to it)
-Stage: 3 (Baselines + eval harness), DONE. Next: Stage 4 (Fine-tune)
+Stage: 4 (Fine-tune), IN PROGRESS: code + smoke + NoulXP spike done; GPU run not started
 Updated: 2026-12-04
 
 ## Done
-- Stages 0–2: plan, game + planner, dataset (clean re-run runs/20261204-145413_stage2_data, byte-identical)
-- Stage 3: eval/{metrics,offline,closed_loop,realtime,policies,figures,run}.py; configs/eval/stage3.yaml; docs/03_metrics.md.
-  laya 0.5.12 + torch 2.15 + matplotlib installed (user approved laya). Paid LLM: user said skip.
-  50 tests (46 fast ~5.4 s, 4 slow). Token counter == laya build_sequence (600 seqs).
+- Stages 0–3 (see docs/0{1,2,3}_*.md). Stage 3 re-run on clean hash b7dcde0: runs/20261204-154300_stage3_baselines, metrics identical.
+- Stage 4: src/lanerunner/train/finetune.py (laya train_model loop + bf16, abort check, val per epoch, T reset to 1),
+  configs/train/{r2,smoke_mps}.yaml, tests/test_train.py (3; 1 slow). Base = convaiinnovations/laya @ ed6524f (vendor/laya-hf has LFS pointers only).
+- MPS smoke runs/20261204-155758_smoke_mps: 16 steps, finite loss, val_nll 2.00→1.61, 3.9 samples/s fp32 → full run ≈8.3 h on MPS (too slow).
+- Spike: laya.load OK; noulxp export parity 2e-5; check 51/52 (r51 empty-instructions refusal mismatch, laya 0.5.12 vs noulxp 0.5.0; see notes/friction_log).
+- noulxp 0.5.0 installed in dev extra (git pin 098a819, no laya extra; user approved).
 
-## Next (Stage 4: fine-tune; docs/SPEC.md §4)
-0. Re-run `python -m lanerunner.eval.run --config configs/eval/stage3.yaml` on committed code (clean hash); update the run id in docs/03
-1. Spike: fine-tuned checkpoint loads with `laya.load` and passes `noulxp check`
-2. Adapt the notebook loop into train/ script (frogger recipe); R2 first; option shuffling is in data/items.py
-3. Smoke on MPS with tiny data; then ask before RunPod (runpod-run skill)
-4. Eval the checkpoint with configs/eval (kind: laya, model: <ckpt path>)
+## Next (Stage 4)
+1. Commit; user types `/runpod-run configs/train/r2.yaml` (RTX 4090; est ≈1 h incl. setup; Community ≈$0.35 / Secure ≈$0.90)
+   Pod: rebuild data (`python -m lanerunner.data.build --config configs/data/stage2.yaml`, ~30 s, check sha256 vs local), then
+   `python -m lanerunner.train.finetune --config configs/train/r2.yaml --data-dir runs/<new>_stage2_data/data`
+2. Eval the checkpoint with configs/eval (kind: laya, model: runs/<id>/checkpoint); + option-order permutation check (plan risk 5, still not done); docs/04_finetune.md; stage-close
 
 ## Open questions
+- r51 conformance mismatch (Stage 7): custom request set or upstream fix
 - Laya output probs are rounded to 1e-4 (agent.py:1514): Stage 5 temperature fitting needs raw logits
 - Two ECEs (opt vs acc event) disagree on tied labels: pick the Stage 5 calibration target
-- Option-order permutation check (plan risk 5) not done yet
 - Real GPU throughput; frogger ε / batch size / RLCD weights
 - systemone manifest `evaluation` schema; registry acceptance of runtime.standard noulxp/0.1
 
-## Key numbers (runs/20261204-152033_stage3_baselines; dirty hash, re-run pending)
+## Key numbers (runs/20261204-154300_stage3_baselines; clean hash b7dcde0)
 | policy | test opt | test fatal | ECE (opt) | closed-loop dist (in-dist) | death |
 |---|---|---|---|---|---|
 | stay | 0.675 | 0.251 | 0.285 | 10.4 ± 3.8 | 1.00 |

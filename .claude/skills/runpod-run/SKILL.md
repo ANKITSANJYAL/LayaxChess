@@ -30,7 +30,7 @@ export HF_TOKEN=...                           # typed by the user, not by Claude
 CAP_SECONDS=<integer, = 1.5 × est. hours × 3600>     # set explicitly; never fractional
 nohup bash -c "sleep ${CAP_SECONDS:?}; runpodctl pod stop \$RUNPOD_POD_ID" >/workspace/deadman.log 2>&1 &
 pgrep -fl "sleep $CAP_SECONDS"   # MUST print a process, otherwise the switch is not armed
-tmux new -s train 'uv run python -m lanerunner.train.run --config $ARGUMENTS'
+tmux new -s train 'uv run python -m lanerunner.train.finetune --config $ARGUMENTS'
 ```
 - Monitor with `tail -n 5 runs/<id>/log.txt`. For anything longer, use `log-digester`.
 

@@ -44,7 +44,7 @@ Views: `all` (unweighted; the headline), `weighted` (the train-time ×2 single_s
 - Real-time latency is measured wall-clock (per decision, batch 1). `latency_override_s` simulates a slow thinker.
 - Heuristic = hand-written reflexes 2 rows deep (survive the next row, keep an escape, take the lane whose wall/train is farthest, grab coins, least effort). Rejected: dynamic programming over the window, which would *be* the planner (H = V).
 
-## Numbers (`runs/20261204-152033_stage3_baselines/metrics.json`; dirty hash, clean re-run pending)
+## Numbers (`runs/20261204-154300_stage3_baselines/metrics.json`; clean hash b7dcde0, metrics identical to the earlier dirty-hash run)
 Offline (test = in-distribution, 5,128 states; OOD 5,186):
 
 | policy | split | opt | fatal | acc | NLL | Brier | ECE | ECE-acc | cov@0.9 | single_safe fatal |
