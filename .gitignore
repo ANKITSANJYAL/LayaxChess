@@ -1,0 +1,25 @@
+# secrets
+.env
+.env.*
+secrets/
+*.pem
+
+# data / runs / external code
+data/raw/
+data/processed/
+runs/
+vendor/
+.review/
+*.onnx
+*.safetensors
+
+# python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+
+# personal Claude config
+CLAUDE.local.md
+.claude/settings.local.json

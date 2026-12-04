@@ -1,0 +1,20 @@
+[project]
+name = "lanerunner"
+version = "0.0.1"
+description = "LaneRunner endless runner + fine-tuning the Laya decision model to play it"
+requires-python = ">=3.12,<3.13"
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "ruff>=0.8"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["slow: takes >1 s; excluded from the fast suite and the Stop hook"]
