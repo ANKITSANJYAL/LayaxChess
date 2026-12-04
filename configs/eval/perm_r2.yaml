@@ -8,3 +8,4 @@ data_file: runs/20261204-145413_stage2_data/data/test.r2.jsonl
 n_rows: 500                  # sampled test rows
 n_random_orders: 3           # plus identity and reversed = 5 orders
 batch_size: 32
+tie_seed: 0                  # same seeded tie-break as the eval harness (offline.tie_seed)

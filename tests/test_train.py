@@ -66,6 +66,17 @@ def test_label_mass_follows_option_under_laya_permutation(cfg):
             assert enc["target"][slot] == pytest.approx(gold[key])
 
 
+def test_option_shuffle_is_active_for_our_items(cfg):
+    """Training's draw_option_order must really permute our items (else shuffling is a no-op)."""
+    from laya.train import draw_option_order, items_from_rows
+
+    items, _ = items_from_rows(_tok(), _rows(20, cfg), 512, 192)
+    rng = random.Random(0)
+    orders = [draw_option_order(it, rng, ("choice",)) for it in items]
+    assert all(o is not None and sorted(o) == list(range(5)) for o in orders)
+    assert any(list(o) != list(range(5)) for o in orders)  # not always the identity
+
+
 @pytest.mark.slow
 @needs_base
 @pytest.mark.skipif(not DATA.exists(), reason="stage 2 data not built")
@@ -103,6 +114,7 @@ def test_tiny_model_trains_saves_and_loads_with_laya(cfg, tmp_path):
         grad_clip=1.0,
         epochs=3,
         micro_batch=8,
+        val_batch_size=16,
         grad_accum=1,
         loss="rlcd",
         rl_samples=4,

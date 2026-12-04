@@ -9,6 +9,7 @@ rep: r2
 train_limit: null                     # null = every train row
 val_n: 400                            # val rows scored at each epoch end (monitoring only)
 val_seed: 20260922
+val_batch_size: 32                     # val scoring batch (no grad), = 2 x micro_batch
 
 # sequence budgets: our sequences are <=264 tokens (Stage 2 data card), so nothing is truncated
 max_len: 512

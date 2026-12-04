@@ -15,6 +15,7 @@ from typing import Any
 
 import numpy as np
 
+from lanerunner.eval.metrics import predictions
 from lanerunner.game.rules import ACTION_NAMES, REPO_ROOT
 from lanerunner.obs.encode import QUESTION_ID
 from lanerunner.runlog import Run, load_yaml
@@ -38,19 +39,31 @@ def orders(n_random: int, rng: np.random.Generator) -> list[list[str]]:
     return out
 
 
-def compare(p_ref: np.ndarray, p_alt: np.ndarray) -> dict[str, float]:
-    """p_* are (N, 5) in ACTION_NAMES order. Agreement of argmax and total-variation distance."""
+def compare(
+    p_ref: np.ndarray, p_alt: np.ndarray, gold: np.ndarray, tie_seed: int
+) -> dict[str, float]:
+    """p_*, gold are (N, 5) in ACTION_NAMES order. Picks use the harness tie-break.
+
+    A flip (picks differ) is "benign" if both picks are gold-optimal, else "harmful"."""
+    a, b = predictions(p_ref, tie_seed), predictions(p_alt, tie_seed)
+    best = gold == gold.max(1, keepdims=True)
+    rows = np.arange(len(gold))
+    flip = a != b
+    both_opt = best[rows, a] & best[rows, b]
+    tv = 0.5 * np.abs(p_ref - p_alt).sum(1)
     return {
-        "argmax_agree": float(np.mean(p_ref.argmax(1) == p_alt.argmax(1))),
-        "tv_mean": float(np.mean(0.5 * np.abs(p_ref - p_alt).sum(1))),
-        "tv_max": float(np.max(0.5 * np.abs(p_ref - p_alt).sum(1))),
+        "argmax_agree": float(np.mean(~flip)),
+        "flip_benign": float(np.mean(flip & both_opt)),
+        "flip_harmful": float(np.mean(flip & ~both_opt)),
+        "tv_mean": float(np.mean(tv)),
+        "tv_max": float(np.max(tv)),
     }
 
 
-def opt_rate(p: np.ndarray, gold: np.ndarray) -> float:
-    """Share of rows whose argmax is one of the gold-optimal actions (gold prob == row max)."""
+def opt_rate(p: np.ndarray, gold: np.ndarray, tie_seed: int) -> float:
+    """Share of rows whose pick (harness tie-break) is gold-optimal (gold prob == row max)."""
     best = gold == gold.max(1, keepdims=True)
-    return float(np.mean(best[np.arange(len(p)), p.argmax(1)]))
+    return float(np.mean(best[np.arange(len(p)), predictions(p, tie_seed)]))
 
 
 def _probs(agent: Any, states: list, q: dict, batch_size: int) -> np.ndarray:
@@ -88,7 +101,8 @@ def main() -> None:
     probs = [_probs(agent, states, permuted_question(q0, o), conf["batch_size"]) for o in ords]
     per_order = []
     for o, p in zip(ords, probs, strict=True):
-        row = {"order": o, "opt_rate": opt_rate(p, gold), **compare(probs[0], p)}
+        ts = conf["tie_seed"]
+        row = {"order": o, "opt_rate": opt_rate(p, gold, ts), **compare(probs[0], p, gold, ts)}
         per_order.append(row)
         run.log(json.dumps(row), echo=True)
     alt = per_order[1:]
@@ -96,6 +110,7 @@ def main() -> None:
         "n_rows": len(recs),
         "per_order": per_order,
         "min_argmax_agree": min(r["argmax_agree"] for r in alt),
+        "max_flip_harmful": max(r["flip_harmful"] for r in alt),
         "mean_tv": float(np.mean([r["tv_mean"] for r in alt])),
         "opt_rate_range": [
             min(r["opt_rate"] for r in per_order),

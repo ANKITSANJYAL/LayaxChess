@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 import copy
+import hashlib
 import math
 import random
 import time
@@ -259,7 +260,7 @@ def train(
                 if projected > c["abort_factor"] * c["expected_minutes"]:
                     raise AbortRun(f"projected {projected:.1f} min > budget")
         ev = evaluate(
-            model, tok, val_items, device, c["max_len"], c["head_max_len"], c["micro_batch"] * 2
+            model, tok, val_items, device, c["max_len"], c["head_max_len"], c["val_batch_size"]
         )
         row = {
             "epoch": epoch + 1,
@@ -286,6 +287,21 @@ def train(
         samples_per_s=step * c["micro_batch"] / wall,
     )
     return metrics
+
+
+def file_sha256(path: Path) -> str:
+    """Hex sha256 of a file, so a run records exactly which data it trained on."""
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+def hardware_info(device: str) -> dict[str, Any]:
+    """Device name and peak memory, recorded in metrics.json (CUDA only reports memory)."""
+    if str(device).startswith("cuda"):
+        return {
+            "device": torch.cuda.get_device_name(),
+            "peak_mem_gb": torch.cuda.max_memory_allocated() / 1e9,
+        }
+    return {"device": str(device), "peak_mem_gb": None}
 
 
 def main(argv: list[str] | None = None) -> Path:
@@ -334,7 +350,7 @@ def main(argv: list[str] | None = None) -> Path:
 
     on_epoch = (lambda e: save(run.dir / "checkpoint_latest")) if c["save_every_epoch"] else None
     ev0 = evaluate(
-        model.to(device), tok, val, device, c["max_len"], c["head_max_len"], c["micro_batch"] * 2
+        model.to(device), tok, val, device, c["max_len"], c["head_max_len"], c["val_batch_size"]
     )
     log(f"before training (base T=1): val_nll={ev0['nll']:.4f} val_opt={ev0['opt']:.4f}")
     try:
@@ -345,6 +361,10 @@ def main(argv: list[str] | None = None) -> Path:
         run.close()
         raise
     m["val_before"] = ev0
+    m["data_sha256"] = {
+        f: file_sha256(data / f) for f in (f"train.{c['rep']}.jsonl", f"val.{c['rep']}.jsonl")
+    }
+    m["hardware"] = hardware_info(device)
     save(ckpt, m)
     m["checkpoint"] = str(ckpt.relative_to(REPO_ROOT))
     run.save_metrics(m)

@@ -10,6 +10,7 @@ rep: r2
 train_limit: 64
 val_n: 32
 val_seed: 20260922
+val_batch_size: 8
 
 max_len: 512
 head_max_len: 192
