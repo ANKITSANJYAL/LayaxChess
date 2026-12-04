@@ -50,7 +50,7 @@ The check runs per segment over the last H+1 rows. That is enough because pinned
 undone by later rows, and any longer trap passes through a pose of depth exactly H−1 inside that window.
 Cost: level generation takes ~25 ms instead of ~3 ms.
 
-## Numbers (run `runs/20261204-142957_stage1_check/metrics.json`, 1,000 seeds × 300 rows)
+## Numbers (run `runs/20261204-143430_stage1_check/metrics.json`, 1,000 seeds × 300 rows)
 | metric | value |
 |---|---|
 | full-level oracle survival | 1.000 |
@@ -65,7 +65,7 @@ Cost: level generation takes ~25 ms instead of ~3 ms.
 The 63.7 % danger rate is measured on the *planner's own path*, which is dense with obstacles. Stage 2
 must report it on ε-random play too. The 75 % tie rate is why soft labels matter: a hard argmax label
 would teach noise.
-GIF: `runs/20261204-142957_stage1_check/planner_seed7.gif` (+ `replay_seed7.json`).
+GIF: `runs/20261204-143430_stage1_check/planner_seed7.gif` (+ `replay_seed7.json`).
 
 ## Rejected alternatives
 - Search (BFS/MCTS) planner: unnecessary; exact DP over 15 poses is faster and provably optimal.
@@ -93,9 +93,8 @@ uv run python -m lanerunner.planner.check --config configs/game/stage1_check.yam
 ```
 
 ## Known gaps
-- The cited run was made on uncommitted code (`git_hash` = Stage 0 commit + `-dirty`) and stores
-  only the rules path. `check.py` now snapshots the resolved rules into config.yaml. **Re-run it
-  after the Stage 1 commit** and update the run id above.
+- (Closed in Stage 2) The run cited above was re-made on the clean Stage 1 commit 5469eae; it reproduces the
+  numbers of the earlier dirty run exactly.
 - `Policy.decide(level, state)` gives every policy the full hidden level. Stage 2 must route model
   policies through a visible-window observation and test that (rule 7).
 - R1/R2 observations and the rule-7 leakage test for model inputs: Stage 2.

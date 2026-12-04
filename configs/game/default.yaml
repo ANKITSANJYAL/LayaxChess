@@ -23,6 +23,7 @@ train_len_min: 3
 train_len_max: 6
 train_second_prob: 0.35       # P(a second, offset train in another lane)
 train_side_obstacle_prob: 0.15  # per free cell inside a train segment: low/high barrier
+train_side_cells: [low, high]   # barrier kinds allowed beside a train (Stage 2 holds `low` out of training)
 segment_weights:              # relative frequency of obstacle segments
   single: 4
   double: 3

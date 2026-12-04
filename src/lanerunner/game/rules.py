@@ -65,6 +65,7 @@ class GameConfig:
     train_len_max: int
     train_second_prob: float
     train_side_obstacle_prob: float
+    train_side_cells: list[str]
     segment_weights: dict[str, float]
     blocker_weights: dict[str, float]
 
@@ -77,8 +78,15 @@ class GameConfig:
         return cls(**d)
 
     @classmethod
-    def from_yaml(cls, path: str | Path = DEFAULT_GAME_CONFIG) -> GameConfig:
-        return cls.from_dict(yaml.safe_load(Path(path).read_text()))
+    def from_yaml(
+        cls, path: str | Path = DEFAULT_GAME_CONFIG, overrides: dict[str, Any] | None = None
+    ) -> GameConfig:
+        """Load a full game config; `overrides` may only replace keys that already exist."""
+        d = yaml.safe_load(Path(path).read_text())
+        unknown = set(overrides or {}) - d.keys()
+        if unknown:
+            raise ValueError(f"unknown game override keys: {sorted(unknown)}")
+        return cls.from_dict({**d, **(overrides or {})})
 
     def tick_rate(self, row: int) -> float:
         """Real-time speed (ticks/s) at a given row; rises with distance, capped."""

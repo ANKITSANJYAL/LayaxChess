@@ -1,0 +1,49 @@
+# uv run python -m lanerunner.data.build --config configs/data/stage2.yaml
+name: stage2_data
+game_config: configs/game/default.yaml
+tokenizer: vendor/laya-hf/tokenizer/tokenizer.json   # laya 0.5.12 root checkpoint tokenizer
+max_tokens: 300          # hard cap per sequence (question + state); build fails above it
+representations: [r1, r2]
+workers: 8
+log_every: 500           # console summary every N levels
+
+# rollout: planner play with epsilon-random moves; a death respawns the runner (see rollout.py)
+epsilon: 0.2             # P(uniformly random action) per tick
+keep_prob: 0.1           # P(a visited state is stored): ~30 states per 300-row level, many levels
+policy_seed: 0           # per-level RNG = Random(f"{policy_seed}/{level seed}")
+shuffle_seed: 20261204   # option-order shuffle for the train JSONL
+
+# danger upweighting (train split only, by duplication; laya has no sample-weight API)
+oversample:
+  single_safe: 2         # copies of a state with exactly one non-fatal action (~15% natural -> ~26%)
+oversample_cap: 5
+
+parity:                  # fixed val slice, same size as frogger's calibration set
+  split: val
+  n: 400
+  seed: 20260922
+
+# in-distribution game = default rules minus the held-out combo "low barrier beside a train"
+in_dist_overrides:
+  train_side_cells: [high]
+
+splits:                  # disjoint level-seed ranges; n_levels used from seed_start
+  train: {seed_start: 0, n_levels: 1700, ood: false}
+  val:   {seed_start: 100000, n_levels: 140, ood: false}
+  test:  {seed_start: 200000, n_levels: 170, ood: false}
+  ood:   {seed_start: 300000, n_levels: 170, ood: true}
+
+ood_overrides:           # faster, denser, and the held-out combo is allowed and more frequent
+  tick_rate_start: 8.0
+  tick_rate_per_100_rows: 2.0
+  tick_rate_max: 16.0
+  gap_prob_start: 0.30
+  gap_prob_per_100_rows: -0.10
+  gap_prob_min: 0.05
+  train_side_obstacle_prob: 0.30
+  train_side_cells: [low, high]
+
+seed_range_size: 100000  # each split / reserved block owns [start, start + size)
+reserved_seed_starts:    # used by later stages; must not overlap any split
+  dagger: 400000
+  closed_loop_eval: 500000

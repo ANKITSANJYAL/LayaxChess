@@ -77,7 +77,7 @@ def _sample_segment(rng: random.Random, cfg: GameConfig) -> list[Row]:
     for r in range(total):
         for ln in range(n):
             if grid[r][ln] == Cell.EMPTY and rng.random() < cfg.train_side_obstacle_prob:
-                grid[r][ln] = rng.choice([Cell.LOW, Cell.HIGH])
+                grid[r][ln] = rng.choice([BLOCKERS[k] for k in cfg.train_side_cells])
     return [tuple(r) for r in grid]
 
 
@@ -125,7 +125,12 @@ def _reach_rows(reach: set[Pose], seg: list[Row], cfg: GameConfig) -> list[set[P
     return out
 
 
-def generate_level(seed: int, cfg: GameConfig) -> Level:
+def generate_level(seed: int, cfg: GameConfig, stats: dict[str, int] | None = None) -> Level:
+    """`stats` (optional) counts segment draws: `attempts` (non-gap segments started),
+    `resamples` (candidates rejected) and `fallbacks` (attempts that ended as an empty row)."""
+    stats = {} if stats is None else stats
+    for k in ("attempts", "resamples", "fallbacks"):
+        stats.setdefault(k, 0)
     rng = random.Random(seed)
     empty: Row = (Cell.EMPTY,) * cfg.n_lanes
     rows: list[Row] = [empty] * (1 + cfg.safe_start_rows)
@@ -134,12 +139,16 @@ def generate_level(seed: int, cfg: GameConfig) -> Level:
     while len(rows) <= cfg.level_rows:
         seg = [empty]
         if rng.random() >= cfg.gap_prob(len(rows)):
+            stats["attempts"] += 1
             for _ in range(cfg.max_resample):
                 cand = _sample_segment(rng, cfg)
                 hist = _reach_rows(reach_hist[-1], cand, cfg)
                 if hist[-1] and not has_long_trap(rows + cand, reach_hist + hist, len(rows), cfg):
                     seg = cand
                     break
+                stats["resamples"] += 1
+            else:
+                stats["fallbacks"] += 1
         # an empty row never kills and never closes a trap, so the fallback is always valid
         reach_hist += _reach_rows(reach_hist[-1], seg, cfg)
         rows += seg
