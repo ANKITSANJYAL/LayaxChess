@@ -1,5 +1,12 @@
 # PROGRESS (hand-off between sessions; ≤40 lines; overwrite this file, don't append to it)
-Stage: 5 (Calibrate + DAgger) DONE, closing; next = Stage 6 (read SPEC §6)
+Stage: 6 (Benchmark report + demo) IN PROGRESS, paused 2026-12-05 01:15 by user
+## Stage 6 resume here
+- Code done + committed (82cd9f3..d3dabd1): eval/{latency,worst,report_figs}.py, render/demo.py + replay_template.html,
+  `planner` window policy (test: = full planner). GPU 4090 Secure (~$0.36) APPROVED; user starts `/runpod-run configs/eval/latency_gpu.yaml`.
+- Done runs: latency_local 20261205-010525 (MPS p50 43 ms, CPU 102 ms, planner 0.13 ms; CPU p95 maybe contended -> re-run).
+- Race 20261205-011053_stage6_race STOPPED partway (planner 300/300 never dies in-dist+OOD; heuristic = St.3; zero-shot 10.4/8.3).
+  TODO: rerun latency_local, stage6_race (~50 min), worst_errors; fill worst_run in configs/eval/report_figs.yaml;
+  write configs/render/demo.yaml (gif seed = level nearest fine-tuned median distance), run demo; REPORT.md; GPU pod; stage-close.
 Updated: 2026-12-05
 
 ## Done
