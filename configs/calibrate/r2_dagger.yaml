@@ -1,0 +1,21 @@
+# uv run python -m lanerunner.train.calibrate --config configs/calibrate/r2_dagger.yaml
+# Stage 5a: fit laya's temperature on val (raw logits, laya's fitter), then report T=1 vs fitted
+# on test and OOD. Output calibration.json loads with laya.Agent(..., calibration=path).
+name: calibrate_r2_dagger
+seed: 0
+checkpoint: runs/20261204-165938_train_r2_dagger/checkpoint   # Stage 5 DAgger retrain
+data_dir: runs/20261204-145413_stage2_data/data
+rep: r2
+splits: [val, test, ood]      # the first must be fit_split
+fit_split: val
+limit: null                   # rows per split (smoke tests); null = all
+device: auto                  # auto = cuda > mps > cpu
+batch_size: 32
+max_len: 512                  # = configs/train/r2.yaml
+head_max_len: 192
+# metrics, as in configs/eval/stage4.yaml
+ece_bins: 15
+prob_floor: 1.0e-6
+tie_seed: 0
+# diagnostic: what a single temperature would do (laya clamps applied T to [0.5, 5.0])
+sweep_temperatures: [0.1, 0.25, 0.5, 0.75, 1.0, 1.5, 2.0]
