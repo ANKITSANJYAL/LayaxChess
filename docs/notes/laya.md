@@ -1,7 +1,7 @@
 # Laya (classic ModernBERT decision model): notes
 
 ## Sources
-- https://github.com/NandhaKishorM/laya, commit a105ae3e720666d8b75907ce2e77576344829718 (vendor/laya), read 2026-12-04
+- https://github.com/NandhaKishorM/laya, commit a105ae3e720666d8b75907ce2e77576344829718 (vendor/laya), read 2026-12-04; Stage 5 section re-read 2026-12-05. The installed copy (.venv/.../site-packages/laya, 0.5.12 per uv.lock:529-530) is identical to vendor/laya/laya (`diff -rq`, no differences).
 - https://huggingface.co/convaiinnovations/laya, commit ed6524f5ce8961e6b8dbd25004fa9b8ac8e80ec5 (vendor/laya-hf, LFS skipped), read 2026-12-04
 - Notebook: vendor/laya/notebooks/laya_finetune_typed_decisions_2xT4_kaggle.ipynb (cells 6, 8, 12)
 - Code: vendor/laya/laya/{common,agent,train,calibrate}.py, scripts/export_onnx.py, docs/reference/agent.md, docs/compile-and-fast-path.md
@@ -94,6 +94,17 @@
 - RTX 5060 Ti: about 10 ms per decision one at a time, about 1 ms batched (README:1097-1099).
 - `Router(preload=True)` CPU: 193–464 ms (README:893).
 
+## Stage 5 additions (calibration API)
+- `calibration_payload(temperature, temperature_by_options, model_id_or_path=None, subfolder=None, config=None, binning_map=None)` writes `version` (=`CALIBRATION_VERSION`=2), `temperature` (list of floats), `temperature_by_options` (str→float), `model_id_or_path`, `subfolder`, `config`, plus `binning_map` only if not None (calibrate.py:54,681-716). `config` = checkpoint `rl_agent_config.json` minus `_CONFIG_IDENTITY_SKIP = ("temperature", "temperature_by_options")`, used only for the identity check (calibrate.py:60,674-678).
+- `fit_temperature_map(records, compute_ece=False, seed=0)`; alias `fit_temperatures` (calibrate.py:365,432). Record = `(qtype, logits, target)` or `(qtype, logits, target, k)`; qtype int in [0,3) (`choice`=0, `score`=1, `noul`=2; common.py:19); logits/target truncated to `[:k]` (calibrate.py:237-254,111-120).
+- **Soft targets are accepted**: target must be non-negative and sum to 1 within 1.1e-5 after the `[:k]` cut (calibrate.py:118-119). Objective is soft CE `-(t * log_softmax(z/T)).sum()` averaged over rows, LBFGS on log T (calibrate.py:197-213). ECE (only when `compute_ece=True`) uses `argmax(target)` as the label (calibrate.py:265).
+- Returns `{"temperature": [3 floats], "temperature_by_options": {bucket: T}, "n_by_bucket", "temperature_clamped": {name: {fitted, applied, bound}}}`, plus `"report"` (ece_before, ece_after, n, n_eval, buckets_excluded_from_eval) if `compute_ece` (calibrate.py:409-430). MIN_BUCKET_N=2000 (bucket omitted below it), MIN_TYPE_N=10 (type scalar stays 1.0 below it) (calibrate.py:41-43,344-357). Every fit is clamped to [TEMP_MIN=0.5, TEMP_MAX=5.0] (common.py:1034-1035; calibrate.py:348,358).
+- `temp_bucket(qtype, k)` → `"<choice|score|noul>:<2|3-5|6-10|11+>"`; 5 options → `choice:3-5` (common.py:1024-1026).
+- `collate_items(batch, pad_id)`: `batch` is a list of item *groups* (flattened); returns `input_ids, attention_mask, marker_pos, marker_mask` (bool, n×kmax), `qtype` (int64), `label` (-1 if absent), `meta`, plus `target` (float32 n×kmax, zero-padded) only if any item has `"target"`, plus `position_ids/option_ids` for parallel layout (common.py:1159-1214). Returns None on an empty batch.
+- `Agent(calibration=path)` → `load_calibration` (agent.py:862-863,2204-2224) → `apply_calibration_payload`: installs temperatures (clamped; out-of-range → RuntimeWarning, not refusal) and `binning_map` (missing key clears it; bad binning values → ValueError) (calibrate.py:775-878). Identity mismatch → **UserWarning "Loading the temperatures anyway"**, never refuses; only checked when version >= 2 (calibrate.py:719-740,877-878).
+- Predict time: `T = temperature_by_options.get(temp_bucket(qt,k), temperature[qt])`, `softmax(raw_logits / T)` (agent.py:1483-1489). `probabilities` are rounded to 4 decimals (agent.py:1514); `confidence` and `answer_confidence` too (agent.py:1502-1506,1515).
+- `save_calibration` records `model_id_or_path` exactly as passed to `Agent(...)` (agent.py:684-686,2174-2181), so a relative vs absolute path for the same checkpoint triggers the mismatch warning.
+
 ## Gotchas / contradictions
 - SPEC says "laya.Agent options compile=True/fast=True". True, but plain `laya.Agent()` is now vega. Always name the checkpoint (agent.py:510-546).
 - SPEC (frogger recipe) says bf16. Notebook and `laya.train` train in **fp16** autocast (cell 8; train.py:642). bf16 is the inference `amp_dtype` on CUDA cc>=8 (README:1270).
@@ -108,6 +119,7 @@
 - `fast=True` and `compile=True` give no CPU/MPS speedup: TileLang falls back to stock off CUDA (README:1193).
 - Requirement conflict: pyproject floors are torch>=2.0 / transformers>=4.48, but README cites transformers 5.x / torch 2.14.
 - Calibration items come from the training distribution. README warns to evaluate on separate held-out data (README:1989-1991).
+- Stage 5: a fitted T at exactly 0.5 or 5.0 may be a clamp; check `temperature_clamped` (calibrate.py:385-392). Rounded `probabilities` need not sum to exactly 1; use raw logits for metrics.
 
 ## Open questions
 - `laya-train` CLI flags (`laya/train_cli.py` not read): UNVERIFIED.
