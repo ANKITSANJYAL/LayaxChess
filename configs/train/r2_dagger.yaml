@@ -4,7 +4,7 @@ name: train_r2_dagger
 seed: 0
 base_model: runs/20261204-123446_train_r2/checkpoint   # Stage 4 R2 fine-tune (local; upload to the pod)
 base_revision: null                    # local checkpoint: no Hub revision
-data_dir: DAGGER_DATA   # aggregate written by lanerunner.data.dagger
+data_dir: runs/20261204-213737_dagger_r2/data   # Stage 2 train + 13,212 DAgger rows (71,528)
 rep: r2
 train_limit: null                     # null = every train row
 val_n: 400                            # val rows scored at each epoch end (monitoring only)
