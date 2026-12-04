@@ -30,8 +30,9 @@ Updated: 2026-12-04
 Latency p50 45–49 ms on MPS, 0 lost ticks in real time. OOD death is still 1.00 for every policy.
 
 ## Budget ledger (RunPod: $15 cap, $6 target)
-spent ~$1.44; no pods or volumes live (reads 2026-12-04 ~14:56Z); balance $13.56.
-uc74y8vmrc5ylb ~$0.42 · 8h8joxnt6nor95 $0.14 (lost, no artifacts) · nm4k65xv5x3qk8 R2 $0.47 · tyyq9n0kjhanga R1 ~$0.41.
+spent ~$2.20; no pods or volumes live (reads 2026-12-04 17:31Z). Balance read $73.53 -> $72.76 across the Stage 5 pod.
+uc74y8vmrc5ylb ~$0.42 · 8h8joxnt6nor95 $0.14 (lost, no artifacts) · nm4k65xv5x3qk8 R2 $0.47 · tyyq9n0kjhanga R1 ~$0.41 ·
+px9oi3rmd998bf Stage 5 DAgger + control ~$0.76 (4090 Secure, 52 min; 10 min of it uploading the checkpoint).
 Pod recipe + lessons: .claude/skills/runpod-run, docs/notes/runpod.md ("Verified on our pods").
 
 ## Pointers
