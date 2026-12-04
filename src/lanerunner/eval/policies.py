@@ -13,7 +13,7 @@ from typing import Any
 import numpy as np
 
 from lanerunner.game.engine import after_row, apply_action, collides
-from lanerunner.game.rules import ACTION_NAMES, ACTIONS, Action, GameConfig
+from lanerunner.game.rules import ACTION_NAMES, ACTIONS, REPO_ROOT, Action, GameConfig
 from lanerunner.obs.encode import QUESTION_ID, REPRESENTATIONS, question
 from lanerunner.obs.window import FROM_SYMBOL, Window
 from lanerunner.planner.search import Decision
@@ -123,6 +123,7 @@ class LayaPolicy:
         device: str | None,
         batch_size: int,
         tie_seed: int = 0,
+        calibration: str | None = None,
         **_: Any,
     ):
         import laya  # heavyweight; imported only when a laya policy is configured
@@ -131,7 +132,9 @@ class LayaPolicy:
         self.render = REPRESENTATIONS[rep]
         self.questions = question(cfg)
         self.tie_rng = np.random.default_rng(tie_seed)  # laya rounds to 1e-4, so ties happen
-        self.agent = laya.Agent(model, device=device, vegaml=False)
+        # calibration: laya JSON (Stage 5 train/calibrate.py) with fitted temperatures
+        cal = str(REPO_ROOT / calibration) if calibration else None
+        self.agent = laya.Agent(model, device=device, vegaml=False, calibration=cal)
 
     def _to_probs(self, result: dict) -> np.ndarray:
         pr = result["answers"][QUESTION_ID]["probabilities"]

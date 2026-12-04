@@ -1,0 +1,18 @@
+# uv run python -m lanerunner.eval.gate --config configs/eval/gate_r2.yaml
+# Stage 5c: confidence gate (model if max p >= tau, else heuristic), swept over tau.
+# Same splits and closed-loop seeds as configs/eval/stage4.yaml.
+name: gate_r2
+seed: 0
+data_config: configs/data/stage2.yaml
+data_run: runs/20261204-145413_stage2_data
+tie_seed: 0
+taus: [0.0, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.01]   # 0 = model only; 1.01 = heuristic only
+model: {name: laya_r2_ft_cal, kind: laya, rep: r2, model: runs/20261204-123446_train_r2/checkpoint, calibration: runs/20261204-212542_calibrate_r2/calibration.json, device: null, batch_size: 32}
+fallback: {name: heuristic, kind: heuristic, smoothing: 0.05}
+offline:
+  splits: [test, ood]
+  limit: null
+closed_loop:
+  games:
+    in_dist: {split_like: test, seed_start: 500000, n_levels: 50}
+    ood:     {split_like: ood,  seed_start: 550000, n_levels: 50}

@@ -1,0 +1,14 @@
+# uv run python -m lanerunner.data.dagger --config configs/data/dagger_r2.yaml
+# Stage 5b: one DAgger round. The fine-tuned R2 model plays; the planner labels what it visits.
+name: dagger_smoke
+seed: 0
+data_config: configs/data/stage2.yaml          # game rules, oversampling, reserved dagger seeds
+data_run: runs/20261204-145413_stage2_data     # Stage 2 train/val rows to aggregate with
+game_split_like: train                         # in-distribution game (DAgger fixes our own errors there)
+n_levels: 2                                    # seeds 400000.. (reserved block, unused by any split)
+keep_prob: 0.2                                 # ~60 stored states per 300-row level -> ~12k records
+policy_seed: 0                                 # per-level RNG: tie-breaks, keep sampling, respawn pose
+shuffle_seed: 20261205                         # option order for the new train rows
+batch_levels: 32                               # levels advanced in lockstep (one model batch per tick)
+representations: [r2]
+policy: {name: laya_r2_ft, kind: laya, rep: r2, model: runs/20261204-123446_train_r2/checkpoint, device: null, batch_size: 32}

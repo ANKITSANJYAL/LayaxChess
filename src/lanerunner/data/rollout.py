@@ -48,6 +48,34 @@ def held_out_rows(level: Level) -> int:
     return sum(Cell.LOW in r and Cell.TRAIN in r for r in level.rows)
 
 
+def state_record(
+    level: Level,
+    s: RunnerState,
+    p: Plan,
+    cfg: GameConfig,
+    split: str,
+    seed: int,
+    tr: str,
+    after_random: bool,
+    respawned: bool,
+) -> dict[str, Any]:
+    """One stored state: the visible window (model input) + the H-step planner's label."""
+    return {
+        "id": f"{split}-{seed}-{s.tick}",
+        "split": split,
+        "seed": seed,
+        "tick": s.tick,
+        "window": observe(level, s, cfg).to_dict(),
+        "probs": list(p.probs),
+        "fatal": list(p.fatal),
+        "values": [list(v) for v in p.values],
+        "best": [ACTION_NAMES[a] for a in p.best],
+        "tier": tr,
+        "after_random": after_random,
+        "respawned": respawned,
+    }
+
+
 def rollout_level(
     seed: int, cfg: GameConfig, epsilon: float, keep_prob: float, policy_seed: int, split: str
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
@@ -70,22 +98,7 @@ def rollout_level(
         visited["survival_gap"] += not h_best <= o_ok
         visited["after_random"] += after_random
         if rng.random() < keep_prob:
-            records.append(
-                {
-                    "id": f"{split}-{seed}-{s.tick}",
-                    "split": split,
-                    "seed": seed,
-                    "tick": s.tick,
-                    "window": observe(level, s, cfg).to_dict(),
-                    "probs": list(p.probs),
-                    "fatal": list(p.fatal),
-                    "values": [list(v) for v in p.values],
-                    "best": [ACTION_NAMES[a] for a in p.best],
-                    "tier": tr,
-                    "after_random": after_random,
-                    "respawned": respawned,
-                }
-            )
+            records.append(state_record(level, s, p, cfg, split, seed, tr, after_random, respawned))
         after_random = rng.random() < epsilon
         a = rng.choice(ACTIONS) if after_random else rng.choice(p.best)
         nxt = step(level, s, a, cfg)
