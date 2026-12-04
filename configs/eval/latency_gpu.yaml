@@ -1,0 +1,17 @@
+# On the pod (/runpod-run): uv run python -m lanerunner.eval.latency --config configs/eval/latency_gpu.yaml
+# Stage 6: deployed model (DAgger + T) on CUDA: stock vs compile=True vs fast=True (TileLang + CUDA
+# graphs; needs `uv pip install "laya[fast]==0.5.12"` on the pod). A failing variant is recorded, not fatal.
+# usd_per_h = RTX 4090 Secure Cloud on-demand (docs/notes/runpod.md); re-check against the pod at creation.
+name: latency_gpu
+seed: 0
+data_config: configs/data/stage2.yaml
+data_run: runs/20261204-145413_stage2_data
+split: test
+warmup: 20
+n_latency: 300
+n_throughput: 512
+
+policies:
+  - {name: laya_cuda, kind: laya, rep: r2, model: runs/20261204-165938_train_r2_dagger/checkpoint, calibration: runs/20261204-230652_calibrate_r2_dagger/calibration.json, device: cuda, batch_size: 32, usd_per_h: 0.89}
+  - {name: laya_cuda_compile, kind: laya, rep: r2, model: runs/20261204-165938_train_r2_dagger/checkpoint, calibration: runs/20261204-230652_calibrate_r2_dagger/calibration.json, device: cuda, batch_size: 32, usd_per_h: 0.89, agent_kwargs: {compile: true}}
+  - {name: laya_cuda_fast, kind: laya, rep: r2, model: runs/20261204-165938_train_r2_dagger/checkpoint, calibration: runs/20261204-230652_calibrate_r2_dagger/calibration.json, device: cuda, batch_size: 32, usd_per_h: 0.89, agent_kwargs: {fast: true}}

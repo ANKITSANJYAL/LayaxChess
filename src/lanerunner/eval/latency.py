@@ -93,9 +93,15 @@ def main() -> None:
         name = spec["name"]
         pspec = {k: v for k, v in spec.items() if k not in ("usd_per_h",)}
         t0 = time.perf_counter()
-        pol = make_policy(pspec, cfg)
-        load_s = time.perf_counter() - t0
-        m = bench(pol, windows, conf, spec.get("batch_size"))
+        try:  # on a paid pod, one failing variant (e.g. a missing kernel) must not end the run
+            pol = make_policy(pspec, cfg)
+            load_s = time.perf_counter() - t0
+            m = bench(pol, windows, conf, spec.get("batch_size"))
+        except Exception as e:  # noqa: BLE001 - recorded in metrics.json and reported
+            metrics["policies"][name] = {"error": f"{type(e).__name__}: {e}"[:500]}
+            run.log(f"{name}: FAILED {metrics['policies'][name]['error']}", True)
+            run.save_metrics(metrics)
+            continue
         m["load_s"] = load_s
         m.update(costs(m, spec.get("usd_per_h")))
         metrics["policies"][name] = m
