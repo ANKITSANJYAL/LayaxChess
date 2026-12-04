@@ -1,0 +1,17 @@
+# uv run python -m lanerunner.eval.latency --config configs/eval/latency_local.yaml
+# Stage 6: per-decision latency + throughput of the deployed model (DAgger + T) on this Mac.
+# Local hardware has no $/h (own machine): the report gives hours per 1M decisions instead.
+name: latency_local
+seed: 0
+data_config: configs/data/stage2.yaml
+data_run: runs/20261204-145413_stage2_data
+split: test
+warmup: 20          # untimed act() calls (allocator / kernel warm-up)
+n_latency: 300      # timed batch-1 decisions
+n_throughput: 512   # states for the batched pass
+
+policies:
+  - {name: heuristic, kind: heuristic, smoothing: 0.05}
+  - {name: planner_h10, kind: planner}
+  - {name: laya_mps, kind: laya, rep: r2, model: runs/20261204-165938_train_r2_dagger/checkpoint, calibration: runs/20261204-230652_calibrate_r2_dagger/calibration.json, device: mps, batch_size: 32}
+  - {name: laya_cpu, kind: laya, rep: r2, model: runs/20261204-165938_train_r2_dagger/checkpoint, calibration: runs/20261204-230652_calibrate_r2_dagger/calibration.json, device: cpu, batch_size: 32}

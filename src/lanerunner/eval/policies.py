@@ -15,8 +15,8 @@ import numpy as np
 from lanerunner.game.engine import after_row, apply_action, collides
 from lanerunner.game.rules import ACTION_NAMES, ACTIONS, REPO_ROOT, Action, GameConfig
 from lanerunner.obs.encode import QUESTION_ID, REPRESENTATIONS, question
-from lanerunner.obs.window import FROM_SYMBOL, Window
-from lanerunner.planner.search import Decision
+from lanerunner.obs.window import FROM_SYMBOL, Window, level_from_window
+from lanerunner.planner.search import Decision, plan
 
 N_ACT = len(ACTIONS)
 
@@ -112,6 +112,28 @@ class HeuristicPolicy(_RulePolicy):
         return max(ACTIONS, key=lambda a: self.score(w, a))  # max keeps the first on ties
 
 
+class PlannerWindowPolicy:
+    """ "System 2" racer: the exact H-step planner run on a mini-level rebuilt from the visible
+    window only (rule 7). With H = V it matches the full-level planner (tests/test_eval.py)."""
+
+    def __init__(self, cfg: GameConfig, seed: int = 0, **_: Any):
+        if cfg.horizon > cfg.view:
+            raise ValueError("a window-only planner needs horizon <= view")
+        self.cfg, self.rng = cfg, random.Random(seed)
+
+    def _plan(self, w: Window):
+        return plan(*level_from_window(w), self.cfg)
+
+    def probs_batch(self, windows: list[Window]) -> np.ndarray:
+        return np.array([self._plan(w).probs for w in windows], dtype=float)
+
+    def act(self, w: Window) -> Decision:
+        t0 = time.perf_counter()
+        p = self._plan(w)
+        a = self.rng.choice(p.best)
+        return Decision(a, p.probs, p.fatal, time.perf_counter() - t0)
+
+
 class LayaPolicy:
     """Zero-shot (or fine-tuned) laya: one forward pass per state, options in ACTIONS order."""
 
@@ -124,6 +146,7 @@ class LayaPolicy:
         batch_size: int,
         tie_seed: int = 0,
         calibration: str | None = None,
+        agent_kwargs: dict[str, Any] | None = None,  # e.g. {fast: true} (CUDA only)
         **_: Any,
     ):
         import laya  # heavyweight; imported only when a laya policy is configured
@@ -134,7 +157,9 @@ class LayaPolicy:
         self.tie_rng = np.random.default_rng(tie_seed)  # laya rounds to 1e-4, so ties happen
         # calibration: laya JSON (Stage 5 train/calibrate.py) with fitted temperatures
         cal = str(REPO_ROOT / calibration) if calibration else None
-        self.agent = laya.Agent(model, device=device, vegaml=False, calibration=cal)
+        self.agent = laya.Agent(
+            model, device=device, vegaml=False, calibration=cal, **(agent_kwargs or {})
+        )
 
     def _to_probs(self, result: dict) -> np.ndarray:
         pr = result["answers"][QUESTION_ID]["probabilities"]
@@ -158,6 +183,7 @@ KINDS = {
     "stay": StayPolicy,
     "random": RandomPolicy,
     "heuristic": HeuristicPolicy,
+    "planner": PlannerWindowPolicy,
     "laya": LayaPolicy,
 }
 

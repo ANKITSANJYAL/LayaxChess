@@ -1,0 +1,11 @@
+# uv run python -m lanerunner.eval.worst --config configs/eval/worst_errors.yaml
+# Stage 6: the 20 most confident non-optimal moves of the deployed model (DAgger + T) per split.
+name: worst_errors
+seed: 0
+data_config: configs/data/stage2.yaml
+data_run: runs/20261204-145413_stage2_data
+splits: [test, ood]
+top_k: 20
+cell_px: 40       # rendered cell size
+grid_cols: 5
+policy: {name: laya_ft, kind: laya, rep: r2, model: runs/20261204-165938_train_r2_dagger/checkpoint, calibration: runs/20261204-230652_calibrate_r2_dagger/calibration.json, device: mps, batch_size: 32}

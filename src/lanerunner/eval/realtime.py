@@ -25,6 +25,7 @@ class PlayResult:
     latencies_s: list[float] = field(default_factory=list)  # one per decision
     lost: list[int] = field(default_factory=list)  # lost ticks per decision
     steps: list[tuple[RunnerState, bool]] = field(default_factory=list)  # (state, stale) per step
+    decisions: list = field(default_factory=list)  # one Decision per decision (demo / replay)
 
     def summary(self, level: Level, cfg: GameConfig) -> dict:
         f = self.final
@@ -65,6 +66,7 @@ def play_level(
         lat = d.latency_s if latency_override_s is None else latency_override_s
         k = lost_ticks(lat, s.tick, cfg) if realtime else 0
         res.latencies_s.append(lat)
+        res.decisions.append(d)
         ran = 0
         for _ in range(k):  # the world keeps moving while the policy thinks
             if is_done(level, s):

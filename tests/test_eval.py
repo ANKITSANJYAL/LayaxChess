@@ -163,3 +163,59 @@ def test_token_count_matches_laya_build_sequence(cfg):
         for render in REPRESENTATIONS.values():
             st = render(observe(level, s, cfg))
             assert len(build_sequence(hf, st, lq)[0]) == sequence_tokens(ours, st, q)
+
+
+def test_window_planner_matches_full_planner_and_ignores_hidden_rows(cfg):
+    """The System-2 racer sees only the window (rule 7) yet equals the H-step planner (H = V)."""
+    from lanerunner.eval.policies import PlannerWindowPolicy
+    from lanerunner.planner.search import plan
+
+    pol = PlannerWindowPolicy(cfg)
+    rng = random.Random(1)
+    cells = list(Cell)
+    for level, s in random_states(cfg, range(3), per_level=30):
+        ref = plan(level, s, cfg)
+        got = pol._plan(observe(level, s, cfg))
+        assert got.values == ref.values and got.best == ref.best
+        cut = s.tick + cfg.view
+        rows = list(level.rows)
+        for r in range(cut + 1, len(rows)):
+            rows[r] = tuple(rng.choice(cells) for _ in rows[r])
+        scrambled = replace(level, rows=tuple(rows))
+        assert pol._plan(observe(scrambled, s, cfg)).values == ref.values
+
+
+def test_worst_errors_rank_by_confidence_and_skip_correct_moves():
+    from lanerunner.eval.worst import find_errors
+
+    base = {"tier": "danger", "values": [[0, 0]] * 5, "fatal": [True, False, False, False, False]}
+    recs = [
+        {**base, "id": "a", "best": ["stay"]},  # model picks left (fatal) at 0.6
+        {**base, "id": "b", "best": ["right"]},  # model picks right: correct, skipped
+        {**base, "id": "c", "best": ["stay"]},  # model picks jump at 0.9
+    ]
+    p = np.array(
+        [[0.6, 0.1, 0.1, 0.1, 0.1], [0.1, 0.6, 0.1, 0.1, 0.1], [0.025, 0.025, 0.9, 0.025, 0.025]]
+    )
+    top, counts = find_errors(recs, p, k=5)
+    assert [e["id"] for e in top] == ["c", "a"]
+    assert top[1]["fatal"] and not top[0]["fatal"]
+    assert counts == {
+        "n_states": 3,
+        "n_errors": 2,
+        "n_fatal_errors": 1,
+        "n_errors_conf_ge_0.9": 1,
+    }
+
+
+def test_demo_timeline_marks_stale_ticks_and_uses_applied_latency(cfg):
+    """0.6 s thinking at 4 t/s loses 2 ticks per decision: frames go stale, stale, fresh, ..."""
+    from lanerunner.render.demo import timeline
+
+    level = make_level(cfg, ["..."] * 12)
+    wp = WindowPolicy(StayPolicy(cfg, smoothing=0.05), cfg)
+    res = play_level(level, wp, cfg, realtime=True, latency_override_s=0.6)
+    tl = timeline(res)
+    assert len(tl) == len(res.steps) + 1 and tl[-1][1] is None
+    assert [stale for _, _, stale in tl[:3]] == [True, True, False]
+    assert all(d.latency_s == 0.6 for _, d, _ in tl[:-1])

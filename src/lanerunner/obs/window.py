@@ -72,6 +72,15 @@ def observe(level: Level, state: RunnerState, cfg: GameConfig) -> Window:
     )
 
 
+def level_from_window(w: Window, tick: int = 0) -> tuple[Level, RunnerState]:
+    """Inverse of `observe` for the visible part: a level whose rows tick+1 .. tick+V are the
+    window (all other rows empty) and the runner's state on row `tick` (coins unknown: 0)."""
+    empty = (Cell.EMPTY,) * w.n_lanes
+    rows = (empty,) * (tick + 1) + tuple(tuple(FROM_SYMBOL[c] for c in r) for r in w.rows)
+    level = Level(seed=-1, rows=rows, length=len(rows) - 1)
+    return level, RunnerState(tick=tick, lane=w.lane, mode=w.mode, timer=w.timer)
+
+
 class WindowPolicy:
     """Adapter: lets a model policy with `act(window) -> Decision` play through `episode.play`,
     which calls `decide(level, state)`. The inner policy never receives the Level."""

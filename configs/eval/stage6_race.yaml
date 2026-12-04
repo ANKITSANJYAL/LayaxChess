@@ -1,0 +1,25 @@
+# uv run python -m lanerunner.eval.run --config configs/eval/stage6_race.yaml
+# Stage 6 real-time race: the world keeps ticking while a policy thinks (docs/03_metrics.md).
+# Same seeds as Stages 3-5. Measured latency for everyone except the *_lat* rows, which replay the
+# deployed model with a simulated thinking time (latency_override_s) to find where real time bites.
+# In-dist runs 4 -> 7 ticks/s over 300 rows (143-250 ms/tick); OOD runs 8 -> 14 (71-125 ms/tick).
+name: stage6_race
+seed: 0
+data_config: configs/data/stage2.yaml
+data_run: runs/20261204-145413_stage2_data
+
+realtime:
+  games:
+    in_dist: {split_like: test, seed_start: 500000, n_levels: 50}
+    ood:     {split_like: ood,  seed_start: 550000, n_levels: 50}
+
+policies:
+  - {name: planner_h10, kind: planner}                       # System 2: exact search over the window
+  - {name: heuristic, kind: heuristic, smoothing: 0.05}
+  - {name: laya_r2_zeroshot_mps, kind: laya, rep: r2, model: convaiinnovations/laya, device: mps, batch_size: 32}
+  - {name: laya_ft_mps, kind: laya, rep: r2, model: runs/20261204-165938_train_r2_dagger/checkpoint, calibration: runs/20261204-230652_calibrate_r2_dagger/calibration.json, device: mps, batch_size: 32}
+  - {name: laya_ft_cpu, kind: laya, rep: r2, model: runs/20261204-165938_train_r2_dagger/checkpoint, calibration: runs/20261204-230652_calibrate_r2_dagger/calibration.json, device: cpu, batch_size: 32}
+  - {name: laya_ft_lat150, kind: laya, rep: r2, model: runs/20261204-165938_train_r2_dagger/checkpoint, calibration: runs/20261204-230652_calibrate_r2_dagger/calibration.json, device: mps, batch_size: 32, latency_override_s: 0.15}
+  - {name: laya_ft_lat300, kind: laya, rep: r2, model: runs/20261204-165938_train_r2_dagger/checkpoint, calibration: runs/20261204-230652_calibrate_r2_dagger/calibration.json, device: mps, batch_size: 32, latency_override_s: 0.30}
+  - {name: laya_ft_lat600, kind: laya, rep: r2, model: runs/20261204-165938_train_r2_dagger/checkpoint, calibration: runs/20261204-230652_calibrate_r2_dagger/calibration.json, device: mps, batch_size: 32, latency_override_s: 0.60}
+  - {name: laya_ft_lat1000, kind: laya, rep: r2, model: runs/20261204-165938_train_r2_dagger/checkpoint, calibration: runs/20261204-230652_calibrate_r2_dagger/calibration.json, device: mps, batch_size: 32, latency_override_s: 1.0}

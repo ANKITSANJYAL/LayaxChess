@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>LaneRunner × Laya: real-time replay</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { --bg:#181a21; --fg:#e6e8f0; --mut:#8a90a2; --line:#30343f; --ok:#5adc78; --bad:#f03c3c; --warn:#f0b43c; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:14px/1.45 system-ui, -apple-system, sans-serif; }
+  main { max-width:1100px; margin:0 auto; padding:24px; }
+  h1 { font-size:20px; margin:0 0 4px; }
+  p.sub { color:var(--mut); margin:0 0 16px; }
+  .bar { display:flex; gap:12px; align-items:center; flex-wrap:wrap; margin-bottom:16px; }
+  button, select { background:#242833; color:var(--fg); border:1px solid var(--line); border-radius:6px; padding:6px 12px; font:inherit; cursor:pointer; }
+  .players { display:flex; gap:16px; flex-wrap:wrap; }
+  .player { background:#1f222b; border:1px solid var(--line); border-radius:8px; padding:10px; }
+  .player h2 { font-size:14px; margin:0 0 6px; }
+  .info { font-variant-numeric:tabular-nums; color:var(--mut); font-size:12px; min-height:3.2em; }
+  .stale { color:var(--warn); }
+  table { border-collapse:collapse; margin-top:20px; font-variant-numeric:tabular-nums; }
+  th, td { border-bottom:1px solid var(--line); padding:4px 10px; text-align:right; }
+  th:first-child, td:first-child { text-align:left; }
+  .legend { color:var(--mut); font-size:12px; margin-top:16px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>LaneRunner × Laya: real-time replay</h1>
+  <p class="sub">Unseen levels. The world keeps moving while a policy thinks; orange "thinking" ticks run with no new input.</p>
+  <div class="bar">
+    <label>Level <select id="level"></select></label>
+    <button id="play">Pause</button>
+    <button id="back">◀ step</button>
+    <button id="fwd">step ▶</button>
+    <label>Speed <select id="speed"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select></label>
+    <span id="clock" class="info"></span>
+  </div>
+  <div class="players" id="players"></div>
+  <table id="summary"></table>
+  <p class="legend">Grey = wall, red = train, orange bar = low hurdle (jump), blue frame = high gate (duck), yellow dot = coin, green = runner (red ✕ = dead). Bars = the policy's probability for each move; the chosen move is green.</p>
+</main>
+<script>
+const DATA = /*REPLAY_DATA*/null;
+const CELL = 30, BAR_W = 90;
+const COL = { '.':'#242730', 'o':'#242730', '_':'#242730', '^':'#242730', '#':'#9696a0', 'T':'#c84646' };
+const $ = id => document.getElementById(id);
+let frame = 0, playing = true, timer = null;
+
+function draw(ctx, rec, f) {
+  const view = DATA.view, w = 3 * CELL, h = (view + 1) * CELL;
+  ctx.fillStyle = '#181a21'; ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+  for (let i = 0; i <= view; i++) {
+    const row = rec.rows[f.t + i], y = h - (i + 1) * CELL;
+    for (let lane = 0; lane < 3; lane++) {
+      const c = row ? row[lane] : '.', x = lane * CELL;
+      ctx.fillStyle = COL[c] || COL['.']; ctx.fillRect(x + 1, y + 1, CELL - 2, CELL - 2);
+      if (c === '_') { ctx.fillStyle = '#e6a028'; ctx.fillRect(x + 2, y + CELL * .38, CELL - 4, CELL * .24); }
+      if (c === '^') { ctx.strokeStyle = '#50aaf0'; ctx.lineWidth = 3; ctx.strokeRect(x + 4, y + 4, CELL - 8, CELL - 8); }
+      if (c === 'o') { ctx.fillStyle = '#fad73c'; ctx.beginPath(); ctx.arc(x + CELL / 2, y + CELL / 2, CELL / 6, 0, 7); ctx.fill(); }
+    }
+  }
+  const x0 = f.lane * CELL, y0 = h - CELL, m = CELL / 5;
+  ctx.fillStyle = f.alive ? '#5adc78' : '#f03c3c';
+  if (f.mode === 'duck') ctx.fillRect(x0 + m / 2, y0 + CELL / 2, CELL - m, CELL / 2 - m);
+  else { ctx.beginPath(); ctx.arc(x0 + CELL / 2, y0 + CELL / 2 - (f.mode === 'air' ? m : 0), CELL / 2 - m, 0, 7); ctx.fill(); }
+  if (!f.alive) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(x0 + 3, y0 + 3); ctx.lineTo(x0 + CELL - 3, y0 + CELL - 3); ctx.moveTo(x0 + CELL - 3, y0 + 3); ctx.lineTo(x0 + 3, y0 + CELL - 3); ctx.stroke(); }
+  const px = w + 12; ctx.font = '12px system-ui'; ctx.textBaseline = 'middle';
+  DATA.actions.forEach((name, i) => {
+    const y = 14 + i * 22;
+    ctx.fillStyle = '#e6e8f0'; ctx.fillText(name, px, y);
+    ctx.strokeStyle = '#30343f'; ctx.strokeRect(px + 44, y - 7, BAR_W, 14);
+    if (f.p) { ctx.fillStyle = f.a === name ? '#5adc78' : '#6e7896'; ctx.fillRect(px + 44, y - 7, BAR_W * f.p[i], 14); }
+  });
+}
+
+function render() {
+  const lv = DATA.levels[$('level').value];
+  let maxLen = 0;
+  for (const [name, rec] of Object.entries(lv)) {
+    maxLen = Math.max(maxLen, rec.frames.length);
+    const f = rec.frames[Math.min(frame, rec.frames.length - 1)];
+    draw(document.getElementById('c-' + name).getContext('2d'), rec, f);
+    const status = !f.alive ? 'DEAD' : (f.stale ? '<span class="stale">thinking… (no input)</span>' : f.mode);
+    $('i-' + name).innerHTML = `tick ${f.t} · coins ${f.coins} · ${status}` + (f.lat !== undefined ? `<br>latency ${f.lat} ms` + (f.p ? ` · confidence ${Math.max(...f.p).toFixed(2)}` : '') : '');
+  }
+  $('clock').textContent = `frame ${frame + 1} / ${maxLen}`;
+  return maxLen;
+}
+
+function setup() {
+  const lv = DATA.levels[$('level').value];
+  $('players').innerHTML = '';
+  for (const name of Object.keys(lv)) {
+    const d = document.createElement('div'); d.className = 'player';
+    d.innerHTML = `<h2>${name}</h2><canvas id="c-${name}" width="${3 * CELL + 12 + 44 + BAR_W + 4}" height="${(DATA.view + 1) * CELL}"></canvas><div class="info" id="i-${name}"></div>`;
+    $('players').appendChild(d);
+  }
+  const rows = Object.entries(lv).map(([n, r]) => `<tr><td>${n}</td><td>${r.summary.distance}</td><td>${r.summary.coins}</td><td>${r.summary.alive ? 'finished' : 'died (' + (r.summary.death_cause || '') + ')'}</td><td>${r.summary.lost_ticks}</td></tr>`);
+  $('summary').innerHTML = '<tr><th>policy</th><th>distance</th><th>coins</th><th>outcome</th><th>lost ticks</th></tr>' + rows.join('');
+  frame = 0; render();
+}
+
+function tick() {
+  const n = render();
+  if (playing) { frame = frame + 1 < n ? frame + 1 : 0; }
+  timer = setTimeout(tick, 125 / Number($('speed').value));
+}
+
+for (const seed of Object.keys(DATA.levels)) { const o = document.createElement('option'); o.value = o.textContent = seed; $('level').appendChild(o); }
+$('level').onchange = setup;
+$('play').onclick = () => { playing = !playing; $('play').textContent = playing ? 'Pause' : 'Play'; };
+$('back').onclick = () => { playing = false; $('play').textContent = 'Play'; frame = Math.max(0, frame - 1); render(); };
+$('fwd').onclick = () => { playing = false; $('play').textContent = 'Play'; frame += 1; render(); };
+setup(); tick();
+</script>
+</body>
+</html>
