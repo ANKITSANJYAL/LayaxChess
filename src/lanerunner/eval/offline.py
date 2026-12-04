@@ -55,8 +55,7 @@ def evaluate_offline(policy, records: list[dict], conf: dict[str, Any], data_con
     out = {"all": run(every, None), "weighted": run(every, w)}
     out["unseen"] = run(~np.array([r["seen_in_train"] for r in records]), None)
     out["tiers"] = {t: run(tarr == t, None) for t in TIERS}
-    for t in TIERS:  # reliability bins only for the headline views; keep metrics.json small
-        out["tiers"][t].pop("reliability", None)
-    out["unseen"].pop("reliability", None)
-    out["weighted"].pop("reliability", None)
+    for view in [*out["tiers"].values(), out["unseen"], out["weighted"]]:
+        view.pop("reliability", None)  # reliability bins only for the headline view;
+        view.pop("reliability_acc", None)  # keep metrics.json small
     return out

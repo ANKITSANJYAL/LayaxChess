@@ -99,4 +99,5 @@ def offline_metrics(
         "mean_conf": _wmean(conf, w),
         "selective": sel,
         "reliability": bins,
+        "reliability_acc": bins_acc,  # same bins, "correct" = gold prob. of the prediction
     }

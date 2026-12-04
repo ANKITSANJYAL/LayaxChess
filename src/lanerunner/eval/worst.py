@@ -98,6 +98,7 @@ def main() -> None:
         pol = make_policy(conf["policy"], cfg)
         recs = load_records(data_dir, split, conf.get("limit"))
         probs = pol.probs_batch([Window.from_dict(r["window"]) for r in recs])
+        np.save(run.dir / f"probs_{split}.npy", probs)  # rows in records order (report figures)
         top, counts = find_errors(recs, probs, conf["top_k"])
         metrics[split] = {"counts": counts, "worst": top}
         by_id = {r["id"]: r for r in recs}
