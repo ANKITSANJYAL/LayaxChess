@@ -1,39 +1,38 @@
 # PROGRESS (hand-off between sessions; ≤40 lines; overwrite this file, don't append to it)
-Stage: 4 (Fine-tune), IN PROGRESS: GPU run DONE + synced; eval, docs, stage-close remain
+Stage: 4 (Fine-tune) DONE, closing; next = Stage 5 (Calibrate + DAgger)
 Updated: 2026-12-04
 
 ## Done
-- Stages 0–3 (see docs/0{1,2,3}_*.md). Stage 3 re-run on clean hash b7dcde0: runs/20261204-154300_stage3_baselines, metrics identical.
-- Stage 4: src/lanerunner/train/finetune.py (laya train_model loop + bf16, abort check, val per epoch, T reset to 1),
-  configs/train/{r2,smoke_mps}.yaml, tests/test_train.py (3; 1 slow). Base = convaiinnovations/laya @ ed6524f (vendor/laya-hf has LFS pointers only).
-- MPS smoke runs/20261204-155758_smoke_mps: 16 steps, finite loss, val_nll 2.00→1.61, 3.9 samples/s fp32 → full run ≈8.3 h on MPS (too slow).
-- Spike: laya.load OK; noulxp export parity 2e-5; check 51/52 (r51 empty-instructions refusal mismatch, laya 0.5.12 vs noulxp 0.5.0; see notes/friction_log).
-- noulxp 0.5.0 installed in dev extra (git pin 098a819, no laya extra; user approved).
+- Stages 0–3 (docs/0{1,2,3}_*.md). Stage 4: docs/04_finetune.md (fine-tune script, R2 + R1 runs on a RunPod 4090,
+  eval vs Stage 3 seeds, option-order check, review fixes: data sha256 + hardware in metrics.json).
+- R2 run runs/20261204-123446_train_r2 (2e1ec06); R1 run runs/20261204-143121_train_r1 (ed485c4). Both synced, sha256 checked.
+- Eval R2 runs/20261204-191620_stage4_finetune_r2 (8909e00); R1 runs/20261204-204141_stage4_finetune_r1 (5f01545);
+  option order runs/20261204-194406_perm_r2_ft (benign flips 17–20 %, harmful ≤0.6 %).
 
-## Next (Stage 4)
-1. DONE: runs/20261204-123446_train_r2 (4090, 18.7 min, 103.8 samples/s, exit 0, hash 2e1ec06; synced, 9 files sha256 match).
-   val (400 rows): before nll 1.959 / opt 0.693 → ep1 1.154 / 0.980 → ep2 1.115 / 0.988. checkpoint_latest not synced (= rolling copy).
-2. Commit (PROGRESS, notes/runpod.md, runpod-run skill). Eval the checkpoint with configs/eval (kind: laya, model: runs/<id>/checkpoint); + option-order permutation check (plan risk 5, still not done); docs/04_finetune.md; stage-close
+## Next (Stage 5, SPEC §5)
+1. Fit temperature on val for the R2 checkpoint; before/after on test + OOD (needs raw logits, see open questions).
+2. DAgger round: run the model, relabel visited states with the planner, retrain 1 epoch (GPU: /runpod-run).
+3. Confidence-gated fallback (below τ → heuristic); plot automation rate vs survival.
 
 ## Open questions
-- r51 conformance mismatch (Stage 7): custom request set or upstream fix
-- Laya output probs are rounded to 1e-4 (agent.py:1514): Stage 5 temperature fitting needs raw logits
-- Two ECEs (opt vs acc event) disagree on tied labels: pick the Stage 5 calibration target
-- frogger ε / batch size / RLCD weights (GPU throughput answered: 4090 = 104 samples/s, 9 GB)
-- systemone manifest `evaluation` schema; registry acceptance of runtime.standard noulxp/0.1
+- Laya rounds output probs to 1e-4 (agent.py:1514): temperature fitting needs raw logits (call the model directly?)
+- Calibration target: opt event vs acc event (they disagree on tied labels); ties are ~20 % of rows
+- Wall deaths (R2 14/50, R1 15/50): why does the model steer into the edge? Inspect before DAgger
+- r51 conformance mismatch (Stage 7); systemone manifest `evaluation` schema; noulxp/0.1 registry acceptance
 
-## Key numbers (runs/20261204-154300_stage3_baselines; clean hash b7dcde0)
-| policy | test opt | test fatal | ECE (opt) | closed-loop dist (in-dist) | death |
-|---|---|---|---|---|---|
-| stay | 0.675 | 0.251 | 0.285 | 10.4 ± 3.8 | 1.00 |
-| heuristic | 0.921 | 0.009 | 0.039 | 104.0 ± 87.5 | 0.94 |
-| laya R1 zero-shot | 0.734 | 0.188 | 0.352 | 14.2 ± 7.8 | 1.00 |
-| laya R2 zero-shot | 0.668 | 0.259 | 0.311 | 10.4 ± 3.8 (= stay) | 1.00 |
-Laya latency on MPS: p50 43–49 ms (0 lost ticks in real time). Heuristic at a simulated 0.5 s: 11.8 rows.
-Lesson: offline opt-rate is not closed-loop survival (heuristic: 92 % opt but 47/50 deaths).
+## Key numbers (test split; closed loop = 50 levels, 300 rows max)
+| policy | test opt | fatal | ECE | in-dist dist | death | OOD dist |
+|---|---|---|---|---|---|---|
+| heuristic | 0.921 | 0.009 | 0.039 | 104.0 ± 87.5 | 0.94 | 63.7 ± 41.6 |
+| laya R2 zero-shot | 0.668 | 0.259 | 0.311 | 10.4 ± 3.8 | 1.00 | 8.3 ± 2.1 |
+| laya R1 fine-tuned | 0.986 | 0.008 | 0.543 | 145.7 ± 92.0 | 0.84 | 50.7 ± 33.1 |
+| **laya R2 fine-tuned** | **0.994** | **0.003** | 0.547 | **190.4 ± 97.8** | **0.76** | **90.1 ± 60.8** |
+Latency p50 45–49 ms on MPS, 0 lost ticks in real time. OOD death is still 1.00 for every policy.
 
 ## Budget ledger (RunPod: $15 cap, $6 target)
-spent: ~$1.44, no pods or volumes live (list-pods + list-network-volumes empty, 2026-12-04 ~14:56Z). uc74y8vmrc5ylb ~$0.42 (throttled CPU). 8h8joxnt6nor95 $0.14 (stopped at 572 s, cause unknown; restart refused, terminated, no artifacts).
-nm4k65xv5x3qk8 $0.47 (balance 14.43→13.96) + network volume yexxw2cwx0 (deleted). tyyq9n0kjhanga (R1, US-NC-1, host-local disk) ~$0.41 (27 min; balance 13.96→13.56, last minutes may post). Balance $13.56.
+spent ~$1.44; no pods or volumes live (reads 2026-12-04 ~14:56Z); balance $13.56.
+uc74y8vmrc5ylb ~$0.42 · 8h8joxnt6nor95 $0.14 (lost, no artifacts) · nm4k65xv5x3qk8 R2 $0.47 · tyyq9n0kjhanga R1 ~$0.41.
+Pod recipe + lessons: .claude/skills/runpod-run, docs/notes/runpod.md ("Verified on our pods").
+
 ## Pointers
-plan docs/00_plan.md · stage docs docs/0{1,2,3}_*.md · data card docs/data_card.md · notes docs/notes/ · spec docs/SPEC.md
+plan docs/00_plan.md · stage docs docs/0{1..4}_*.md · data card docs/data_card.md · notes docs/notes/ · spec docs/SPEC.md
