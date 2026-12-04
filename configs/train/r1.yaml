@@ -1,0 +1,46 @@
+# uv run python -m lanerunner.train.finetune --config configs/train/r1.yaml
+# Stage 4 GPU run (ablation): R1 observations, otherwise identical to r2.yaml, frogger recipe (docs/notes/laya_frogger.md "Loss and hyperparameters").
+name: train_r1
+seed: 0
+base_model: convaiinnovations/laya   # laya root checkpoint (ModernBERT-large + typed head)
+base_revision: ed6524f5ce8961e6b8dbd25004fa9b8ac8e80ec5   # = docs/notes/laya.md; vendor/laya-hf has LFS pointers only
+data_dir: runs/20261204-145413_stage2_data/data
+rep: r1
+train_limit: null                     # null = every train row
+val_n: 400                            # val rows scored at each epoch end (monitoring only)
+val_seed: 20260922
+val_batch_size: 32                     # val scoring batch (no grad), = 2 x micro_batch
+
+# sequence budgets: R1 sequences are <=240 tokens (Stage 2 data card), so nothing is truncated
+max_len: 512
+head_max_len: 192
+
+# optimisation (laya TrainConfig defaults = the notebook; epochs = frogger stage 1)
+epochs: 2
+micro_batch: 16
+grad_accum: 4                         # effective batch 64, as in the notebook
+encoder_lr: 2.5e-5
+head_lr: 1.0e-4
+min_lr: 1.0e-6
+weight_decay: 0.01
+grad_clip: 1.0
+loss: rlcd                            # rlcd = policy-gradient proper-score term + soft CE; or soft-ce
+rl_samples: 4
+sigma_start: 0.4
+sigma_end: 0.1
+w_sph: 0.75
+w_rps: 1.0
+shuffle_options: [choice]             # fresh option order per item per epoch (position bias, plan risk 5)
+
+# precision / memory
+device: auto                          # auto = cuda > mps > cpu
+amp_dtype: bf16                       # bf16 | fp16 | none (CUDA only; MPS/CPU always run fp32)
+gradient_checkpointing: true
+
+# logging / safety
+log_every: 50                         # console line every N micro-steps
+abort_check_step: 200                 # after this many micro-steps, extrapolate total time ...
+expected_minutes: 40                  # ... and abort if it exceeds abort_factor x this
+abort_factor: 1.5
+max_steps: null                       # cap on micro-steps (smoke tests); null = full epochs
+save_every_epoch: true                # rolling checkpoint_latest/ (pod pre-emption safety)
