@@ -26,10 +26,12 @@ Commands and prices come from `docs/notes/runpod.md`. If that note is missing or
 cd /workspace && git clone <repo-url> lr && cd lr && git checkout <hash>   # /workspace survives a stop; container disk doesn't
 pip install -q uv && uv sync -q --extra dev   # plus the train extras, if defined
 export HF_TOKEN=...                           # typed by the user, not by Claude
-# dead-man switch: the pod stops itself even if we forget
+# dead-man switch: in-pod runpodctl (1.14) cannot stop the pod (no `pod` cmd, injected key Unauthorized;
+# see docs/notes/runpod.md "Verified on our pods"). So run it LOCALLY as a background timer that wakes
+# Claude at pod-create-time + CAP_SECONDS, which then calls MCP pod-action stop.
 CAP_SECONDS=<integer, = 1.5 × est. hours × 3600>     # set explicitly; never fractional
-nohup bash -c "sleep ${CAP_SECONDS:?}; runpodctl pod stop \$RUNPOD_POD_ID" >/workspace/deadman.log 2>&1 &
-pgrep -fl "sleep $CAP_SECONDS"   # MUST print a process, otherwise the switch is not armed
+export HF_HUB_DISABLE_XET=1   # hf_xet stalls on pods
+# put the pod on a network volume (mounts.network at /workspace), not a host-local volume
 tmux new -s train 'uv run python -m lanerunner.train.finetune --config $ARGUMENTS'
 ```
 - Monitor with `tail -n 5 runs/<id>/log.txt`. For anything longer, use `log-digester`.

@@ -119,3 +119,13 @@ Even three runs (R2, DAgger, R1 ablation) on Secure 4090 cost about $4.3, which 
 - Measured tokens/s on our real data: time 200 steps on the pod first, then extrapolate.
 - Is a community 4090 with a public IP available at rent time (`runpodctl gpu list`)?
 - Exact current recommended official PyTorch template ID/tag (`runpodctl template list --type official`).
+
+## Verified on our pods (2026-12-04, pod nm4k65xv5x3qk8, image runpod/pytorch:1.0.3-cu1281-torch291-ubuntu2404)
+- In-pod `runpodctl` is 1.14.15: no `pod` subcommand (`runpodctl pod stop` errors), and the injected `RUNPOD_API_KEY` is
+  rejected by it ("Unauthorized"). So an in-pod dead-man switch cannot stop the pod. We use a local timer + MCP `pod-action stop`.
+- A stopped pod with a host-local volume can be refused a restart ("not enough free GPUs on the host"); pod 8h8joxnt6nor95 was lost this way.
+  Use a network volume (`mounts.network`, $0.07/GB/mo) mounted at /workspace for anything you need after a stop.
+- HF downloads through `hf_xet` (huggingface_hub 2.5.0, hf_xet 1.8.0) stalled at 0 B/s on the pod; `HF_HUB_DISABLE_XET=1` fixed it (1.1 GB in 12 s).
+- `vendor/` is gitignored: fetch `tokenizer/tokenizer.json` from convaiinnovations/laya @ ed6524f (sha256 6c8aaa9a…) before the data build.
+- Throughput, R2 recipe (micro_batch 16, bf16, grad ckpt): 104 samples/s on an RTX 4090, 9 GB VRAM; setup (clone + uv sync) 31 s; data build ~50 s.
+- `exec-pod` (MCP) runs one command without SSH; `pkill -f <pattern>` inside it kills its own shell, so use `pkill -f '[p]attern'`.
