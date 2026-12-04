@@ -33,7 +33,7 @@ Laya latency on MPS: p50 43–49 ms (0 lost ticks in real time). Heuristic at a 
 Lesson: offline opt-rate is not closed-loop survival (heuristic: 92 % opt but 47/50 deaths).
 
 ## Budget ledger (RunPod: $15 cap, $6 target)
-spent: ~$1.03, no pods or volumes live (list-pods + list-network-volumes empty, 2026-12-04). uc74y8vmrc5ylb ~$0.42 (throttled CPU). 8h8joxnt6nor95 $0.14 (stopped at 572 s, cause unknown; restart refused, terminated, no artifacts).
-nm4k65xv5x3qk8 $0.47 (balance 14.43→13.96) + network volume yexxw2cwx0 (deleted). Balance $13.96.
+spent: ~$1.44, no pods or volumes live (list-pods + list-network-volumes empty, 2026-12-04 ~14:56Z). uc74y8vmrc5ylb ~$0.42 (throttled CPU). 8h8joxnt6nor95 $0.14 (stopped at 572 s, cause unknown; restart refused, terminated, no artifacts).
+nm4k65xv5x3qk8 $0.47 (balance 14.43→13.96) + network volume yexxw2cwx0 (deleted). tyyq9n0kjhanga (R1, US-NC-1, host-local disk) ~$0.41 (27 min; balance 13.96→13.56, last minutes may post). Balance $13.56.
 ## Pointers
 plan docs/00_plan.md · stage docs docs/0{1,2,3}_*.md · data card docs/data_card.md · notes docs/notes/ · spec docs/SPEC.md

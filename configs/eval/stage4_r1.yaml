@@ -1,0 +1,27 @@
+# uv run python -m lanerunner.eval.run --config configs/eval/stage4_r1.yaml
+# Stage 4 ablation: the fine-tuned R1 checkpoint on the exact Stage 3 splits and seeds (compare with
+# runs/20261204-154300_stage3_baselines; zero-shot rows are not re-run here).
+name: stage4_finetune_r1
+seed: 0
+data_config: configs/data/stage2.yaml
+data_run: runs/20261204-145413_stage2_data     # same clean-hash dataset as Stage 3
+
+offline:
+  splits: [test, ood]
+  ece_bins: 15
+  thresholds: [0.5, 0.7, 0.9]
+  prob_floor: 1.0e-6
+  tie_seed: 0
+
+closed_loop:
+  games:
+    in_dist: {split_like: test, seed_start: 500000, n_levels: 50}
+    ood:     {split_like: ood,  seed_start: 550000, n_levels: 50}
+
+realtime:
+  games:
+    in_dist: {split_like: test, seed_start: 500000, n_levels: 50}
+
+policies:
+  - {name: heuristic, kind: heuristic, smoothing: 0.05}   # anchor: must reproduce Stage 3 exactly
+  - {name: laya_r1_ft, kind: laya, rep: r1, model: runs/20261204-143121_train_r1/checkpoint, device: null, batch_size: 32}
