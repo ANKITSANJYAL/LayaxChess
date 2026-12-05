@@ -13,10 +13,10 @@ level_notes: {500009: "500009 (median level)", 500006: "500006 (fine-tuned finis
 gif_level_seed: 500009
 gif_policies: [laya_zeroshot, laya_ft_mps, planner_h10]
 html_template: src/lanerunner/render/replay_template.html
-panel_px: [360, 300]
+panel_px: [320, 266]
 subframes: 2        # interpolated frames per tick in the GIF
 fps: 12             # GIF playback: 12 / 2 = 6 ticks/s (the real game runs 4 -> 7 ticks/s here)
-max_ticks: 240      # GIF length cap (the HTML always plays whole levels)
+max_ticks: 100      # GIF = teaser (zero-shot crashes at row 7); the HTML plays whole levels
 labels:
   laya_zeroshot: "Laya zero-shot (MPS)"
   laya_ft_mps: "Laya fine-tuned (MPS)"
