@@ -1,48 +1,39 @@
 # PROGRESS (hand-off between sessions; ≤40 lines; overwrite this file, don't append to it)
-Stage: 6 (Benchmark report + demo) IN PROGRESS, paused 2026-12-05 01:15 by user
-## Stage 6 resume here
-- Code done + committed (82cd9f3..d3dabd1): eval/{latency,worst,report_figs}.py, render/demo.py + replay_template.html,
-  `planner` window policy (test: = full planner). GPU 4090 Secure (~$0.36) APPROVED; user starts `/runpod-run configs/eval/latency_gpu.yaml`.
-- Done runs: latency_local 20261205-010525 (MPS p50 43 ms, CPU 102 ms, planner 0.13 ms; CPU p95 maybe contended -> re-run).
-- Race 20261205-011053_stage6_race STOPPED partway (planner 300/300 never dies in-dist+OOD; heuristic = St.3; zero-shot 10.4/8.3).
-  TODO: rerun latency_local, stage6_race (~50 min), worst_errors; fill worst_run in configs/eval/report_figs.yaml;
-  write configs/render/demo.yaml (gif seed = level nearest fine-tuned median distance), run demo; REPORT.md; GPU pod; stage-close.
+Stage: 6 (Benchmark report + demo) CLOSED 2026-12-05 → next: Stage 7 (Export + package: ONNX parity ≤1e-3 on
+500 states, NoulXP package + conformance, `noulxp serve` ×3 requests, `noulxp mcp` once). Read SPEC §7 first.
 Updated: 2026-12-05
 
 ## Done
-- Stages 0–4 (docs/0{1..4}_*.md). Stage 5: docs/05_calibrate_dagger.md. Temperature fit (laya fitter, raw logits),
-  one DAgger round + compute-unmatched control on a 4090, eval, confidence-gate sweep. Code 831b011..488c486.
-- Final checkpoint = DAgger: runs/20261204-165938_train_r2_dagger/checkpoint, calibration
-  runs/20261204-230652_calibrate_r2_dagger/calibration.json (T = 1.311; verified that Agent applies it).
-- Runs: calibrate R2 20261204-212542 · DAgger data 20261204-213737 · control 20261204-171332 ·
-  eval 20261204-231601_stage5_dagger · gate 20261205-000445_gate_r2_dagger.
+- Stages 0–5: docs/0{1..5}_*.md. Stage 6: docs/06_report_demo.md, REPORT.md, README.md, docs/index.html (Pages),
+  demo GIF/WebP + 3D replay page. Code 82cd9f3..9670cdf.
+- Final checkpoint = DAgger: runs/20261204-165938_train_r2_dagger/checkpoint; calibration
+  runs/20261204-230652_calibrate_r2_dagger/calibration.json (T = 1.311).
+- Stage 6 runs: race 20261205-092453_stage6_race · latency 092303_latency_local / 040354_latency_gpu ·
+  worst 100458_worst_errors · demo 190530_demo.
 
 ## Findings (negative results included)
-- Temperature ≈ no-op (T 1.24/1.31). The model is calibrated vs its soft labels (ECE_acc 0.006); opt-ECE 0.55 is the
-  tie effect (k tied best moves → top p ≈ 1/k) and no T fixes it (T = 0.1 → 0.475).
-- DAgger: small offline gain, closed-loop within noise; the extra epoch alone explains most of the death drop.
-- Gate: every τ > 0 is worse than the model alone (heuristic worse everywhere; low top-p = safe tied states). Deploy without it.
+- A planner that sees only the same 10-row window finishes every level (in-dist + OOD): the model's crashes are learning errors.
+- Real time: the cliff sits at one tick period. CPU (103 ms) drops OOD distance 94 → 31; ≥ 300 ms ≈ always-stay.
+- Search beats System 1 on every axis here (0.14 ms, 0 crashes). Temperature ≈ no-op; gate hurts; DAgger ≈ noise.
 
 ## Open questions
-- Wall deaths (~15/50) unchanged by DAgger: inspect before more training.
-- OOD still dies in every game (death 0.98–1.00).
-- A tie-aware confidence signal (mass on the top cluster) for any future gate / abstain.
-- r51 conformance mismatch (Stage 7); systemone manifest `evaluation` schema; noulxp/0.1 registry acceptance.
+- Wall deaths (~15/50) and OOD (crash in every level): inspect before any more training.
+- System 1 + 2–3 row look-ahead verifier (REPORT §8): untested.
+- r51 conformance mismatch; systemone manifest `evaluation` schema; noulxp/0.1 registry acceptance (Stage 7).
 
-## Key numbers (test split; closed loop = 50 levels, 300 rows max)
-| policy | test opt | fatal | in-dist dist | death | OOD dist | OOD death |
-|---|---|---|---|---|---|---|
-| heuristic | 0.921 | 0.009 | 104.0 ± 87.5 | 0.94 | 63.7 ± 41.6 | 1.00 |
-| laya R2 fine-tuned (St. 4) | 0.994 | 0.003 | 190.4 ± 97.8 | 0.76 | 90.1 ± 60.8 | 1.00 |
-| + extra epoch (control) | 0.993 | 0.004 | 196.2 ± 98.8 | 0.70 | 84.8 ± 59.3 | 0.98 |
-| **+ DAgger epoch** | **0.996** | **0.002** | **203.5 ± 93.4** | **0.68** | **96.6 ± 64.3** | 1.00 |
-Latency p50 44 ms on MPS, 0 lost ticks in real time.
+## Key numbers (closed loop, 50 levels, 300 rows max)
+| policy | test opt | in-dist dist | death | OOD dist | OOD death |
+|---|---|---|---|---|---|
+| heuristic | 0.921 | 104.0 ± 87.5 | 0.94 | 63.7 ± 41.6 | 1.00 |
+| laya fine-tuned (St. 4) | 0.994 | 190.4 ± 97.8 | 0.76 | 90.1 ± 60.8 | 1.00 |
+| **+ DAgger (deployed)** | **0.996** | **203.4 ± 93.3** | **0.70** | **94.3 ± 63.9** | 1.00 |
+| window planner | 1.000 | 300.0 | 0.00 | 300.0 | 0.00 |
+Latency p50: 4090 `fast=True` 6.0 ms · MPS 43.6 ms · CPU 104 ms. Cost $0.51/1M (4090 batched, compile).
 
 ## Budget ledger (RunPod: $15 cap, $6 target)
-spent ~$2.20; no pods or volumes live (reads 2026-12-04 17:31Z). Balance read $73.53 -> $72.76 across the Stage 5 pod
-(account topped up since Stage 4; the project cap stays $15). uc74y8vmrc5ylb ~$0.42 · 8h8joxnt6nor95 $0.14 (lost) ·
-nm4k65xv5x3qk8 R2 $0.47 · tyyq9n0kjhanga R1 ~$0.41 · px9oi3rmd998bf DAgger + control ~$0.76 (4090 Secure, 52 min).
-Pod lessons: git bundle + rsync (no push); /workspace is a network FS; the 819 MB checkpoint upload took 10 min.
+spent ≈ $2.45; no pods live (latency pod yfmgo6u150k805 terminated ~04:09Z, $0.25). Earlier: uc74y8vmrc5ylb ~$0.42 ·
+8h8joxnt6nor95 $0.14 · nm4k65xv5x3qk8 $0.47 · tyyq9n0kjhanga ~$0.41 · px9oi3rmd998bf ~$0.76.
+Pod lessons: git bundle + rsync (no push); /workspace is a network FS; 819 MB checkpoint upload ≈ 10 min.
 
 ## Pointers
-plan docs/00_plan.md · stage docs docs/0{1..5}_*.md · data card docs/data_card.md · notes docs/notes/ · spec docs/SPEC.md
+plan docs/00_plan.md · stage docs docs/0{1..6}_*.md · REPORT.md · data card docs/data_card.md · notes docs/notes/ · spec docs/SPEC.md

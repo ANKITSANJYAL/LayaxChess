@@ -17,7 +17,7 @@ after the 100 ticks shown). The planner finishes. The full levels are in the int
 - **Fine-tuning works.** Optimal-move rate rises from 0.67 to **0.996** on test states, and mean
   distance from 10 rows to **203 of 300**. That is about 2× the hand-written heuristic (104).
 - **It still crashes on most levels.** 70 % of in-distribution and **100 % of OOD** levels end in a crash.
-  A 0.4 % per-move error rate compounds over 300 moves.
+  Per move it is almost perfect (0.2 % fatal errors on test states), but 0.998^300 ≈ 0.55 predicts more finishes than the 30 % observed: in its own play the model drifts into states the planner rarely visits, where it errs more (distribution shift).
 - **The 10 visible rows are enough to survive.** An exact planner that sees only the same window
   finishes **every** level, in-distribution and OOD. So the model's failures come from learning,
   not from missing information.

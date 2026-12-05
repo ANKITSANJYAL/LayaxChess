@@ -112,7 +112,7 @@
     with soft labels that spread probability over equally good moves, one round of DAgger, and temperature calibration.</p>
     <p>Fine-tuning raises the optimal-move rate from 0.67 to 0.996 and doubles survival over a hand-written heuristic. Yet the model
     still crashes on 68 % of unseen levels and on every out-of-distribution level, while the planner, which sees exactly the same 10-row window,
-    never crashes. A 0.4 % per-move error rate compounds over 300 moves. Its confident errors are almost all lane changes into lanes that close a few rows later.
+    never crashes. Small per-move errors add up over 300 moves, and more so in states its own mistakes lead to. Its confident errors are almost all lane changes into lanes that close a few rows later.
     In a real-time race the model never loses a tick at 6 to 44 ms per decision, but fails completely at 300 ms or more, the latency of an LLM call.
     The model is well calibrated against its soft labels (ECE 0.006). The usual best-move ECE (0.55) is an artefact of tied moves,
     so a confidence-gated fallback hurts rather than helps. We release the game, the training and evaluation code, all configs and an interactive 3D replay.</p>
@@ -176,7 +176,7 @@
   </table></div>
   <p style="font-size:14px;color:var(--ink2)">* By definition (the planner produces the labels). A control that trained one more epoch without DAgger data reached 196.2 rows, so most of DAgger's gain comes from the extra epoch.</p>
   <div class="callout"><b>The information is in the window.</b> The planner never crashes, in or out of distribution, using exactly the model's input.
-  The remaining gap is a learning gap: a 0.4 % per-move error rate compounds over 300 moves (0.996<sup>300</sup> ≈ 0.30, close to the 30–32 % of levels the model actually finishes).</div>
+  The remaining gap is a learning gap: per move it is almost perfect (0.2 % fatal errors on test states), but 0.998<sup>300</sup> ≈ 0.55 predicts more finishes than the 30 % observed: in its own play the model drifts into states the planner rarely visits, where it errs more (distribution shift).</div>
 </section>
 
 <section id="realtime" class="wrap">

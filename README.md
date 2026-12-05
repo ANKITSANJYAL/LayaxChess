@@ -33,7 +33,7 @@ Deployed model = R2 representation, fine-tuned 2 epochs, plus one DAgger epoch a
 <sub>* by definition: the planner produces the labels.</sub>
 
 1. **Fine-tuning works:** optimal-move rate 0.67 → 0.996, and survival about 2× the heuristic.
-2. **It still crashes on most levels:** a 0.4 % per-move error rate compounds over 300 moves. OOD levels end in a crash 100 % of the time.
+2. **It still crashes on most levels:** small per-move errors add up over 300 moves, and more so in states its own mistakes lead to (distribution shift). OOD levels end in a crash 100 % of the time.
 3. **The information is there:** an exact search over the same visible window never crashes, so the model's failures come from learning, not from what it can see.
 4. **Real time punishes slow thinking:** at ≥ 300 ms per decision the fine-tuned model is no better than "always stay". On CPU (103 ms), OOD distance falls from 94 to 31 rows.
 5. **Calibrated against its labels** (ECE 0.006 on the soft-label event). The large best-move ECE (0.55) is caused by tied moves, not overconfidence.
