@@ -3,6 +3,7 @@ name = "lanerunner"
 version = "0.0.1"
 description = "LaneRunner endless runner + fine-tuning the Laya decision model to play it"
 requires-python = ">=3.12,<3.13"
+license = "Apache-2.0"
 dependencies = [
     "laya==0.5.12",
     "matplotlib>=3.11.2",
