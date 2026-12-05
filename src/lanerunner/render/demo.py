@@ -22,6 +22,7 @@ from PIL import Image
 from lanerunner.data.build import game_for
 from lanerunner.eval.policies import make_policy
 from lanerunner.eval.realtime import PlayResult, play_level
+from lanerunner.game.engine import apply_action
 from lanerunner.game.levels import generate_level
 from lanerunner.game.rules import ACTION_NAMES, REPO_ROOT, Action, GameConfig
 from lanerunner.obs.window import SYMBOLS, WindowPolicy
@@ -31,9 +32,12 @@ from lanerunner.render.scene3d import render_scene
 from lanerunner.runlog import Run, load_yaml
 
 
-def timeline(res: PlayResult) -> list[tuple]:
+def timeline(res: PlayResult, cfg: GameConfig) -> list[tuple]:
     """Per frame: (state, decision shown, stale). Decision i owns its stale steps (made while it
-    was being computed) and the fresh step that applies it; the last frame is the final state."""
+    was being computed) and the fresh step that applies it; the last frame is the final state.
+
+    Frame states carry the pose the runner had *while on that row* (after its action, before the
+    end-of-row timer update), so a 2-row duck is still drawn ducking on its second row."""
     out, i = [], 0
     for st, stale in res.steps:
         lat = res.latencies_s[i]  # the latency the game applied (measured or simulated)
@@ -43,7 +47,12 @@ def timeline(res: PlayResult) -> list[tuple]:
             out.append((st, replace(res.decisions[i], latency_s=lat), False))
             i += 1
     out.append((res.final, None, False))
-    return out
+    shown = [out[0]]
+    for (prev, dec, stale), (st, d, s2) in zip(out, out[1:], strict=False):
+        applied = Action.STAY if stale or dec is None else dec.action
+        _, mode, timer = apply_action(prev.pose, applied, cfg)
+        shown.append((replace(st, mode=mode, timer=timer), d, s2))
+    return shown
 
 
 def scene(tl: list[tuple], j: int, frac: float, title: str, level, cfg, size) -> Image.Image:
@@ -54,13 +63,13 @@ def scene(tl: list[tuple], j: int, frac: float, title: str, level, cfg, size) ->
     probs = dec.probs if dec is not None else None
     action = ACTION_NAMES[int(dec.action)] if probs is not None else None
     lat = 1000 * dec.latency_s if dec is not None else None
-    hud = {"title": title, "stale": stale, "latency_ms": lat}
+    hud = {"title": title, "stale": stale, "latency_ms": lat, "n_lanes": cfg.n_lanes}
     return render_scene(level, st, nxt, frac, probs, action, hud, cfg, size)
 
 
 def side_by_side(level, results: dict[str, PlayResult], cfg: GameConfig, conf: dict) -> list:
     """3D panels side by side; `subframes` interpolated frames per tick for smooth motion."""
-    lines = {name: timeline(r) for name, r in results.items()}
+    lines = {name: timeline(r, cfg) for name, r in results.items()}
     n = min(conf["max_ticks"], max(len(t) for t in lines.values()))
     size, sub = tuple(conf["panel_px"]), conf["subframes"]
     frames = []
@@ -85,7 +94,7 @@ def replay_record(level, res: PlayResult, cfg: GameConfig) -> dict:
         for r in range(last + 1)
     ]
     frames = []
-    for st, dec, stale in timeline(res):
+    for st, dec, stale in timeline(res, cfg):
         f = {"t": st.tick, "lane": st.lane, "mode": st.mode.name.lower(), "alive": st.alive}
         f["r"] = round(cfg.tick_rate(st.tick), 3)  # real-time playback speed (ticks/s)
         f["coins"], f["stale"] = st.coins, stale

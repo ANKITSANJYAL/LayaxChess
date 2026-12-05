@@ -31,6 +31,7 @@ COL = {
     Cell.HIGH: (80, 170, 240),
     Cell.COIN: (250, 215, 60),
 }
+MARK, MARK_ROWS = (205, 210, 225), 6  # row-distance numbers (far ones would be unreadable)
 RUNNER, DEAD, TEXT, STALE = (90, 225, 120), (240, 60, 60), (236, 238, 245), (240, 180, 60)
 BAR_BG, BAR, BAR_PICK = (40, 44, 56), (110, 120, 150), (90, 225, 120)
 ARROWS = {
@@ -167,6 +168,11 @@ def render_scene(
     for lx in [-half + i * LANE_W for i in range(cfg.n_lanes + 1)]:
         a, b = cam.project(lx, 0, -1.2), cam.project(lx, 0, cfg.view + 1)
         d.line((*a, *b), fill=LINE, width=SS)
+    for k in range(1, min(cfg.view, MARK_ROWS) + 1):  # row-distance markers, left road edge
+        z = k - f
+        x, y = cam.project(-half - 0.08, 0, z)
+        px = max(6, int(cam.f * 0.22 / (z + CAM_BACK)))
+        d.text((x, y), str(k), font=_font(px), fill=cam.fog(MARK, z), anchor="rm")
     # runner pose (interpolated)
     t = f * f * (3 - 2 * f)  # smoothstep
     lane_x, lift = xs[s.lane], _height(s)
@@ -215,4 +221,8 @@ def _hud(d, w, h, s: RunnerState, probs, action, hud: dict) -> None:
         fill = BAR_PICK if name == action else BAR
         top = y0 + bh - int((bh - fs) * probs[i])
         d.rectangle((x0 + 2, top, x0 + bw - 2, y0 + bh), fill=fill)
-        d.text((x0 + bw / 2, y0 + 2), name, font=small, fill=TEXT, anchor="ma")
+        edge = (name == "left" and s.lane == 0) or (
+            name == "right" and s.lane == hud["n_lanes"] - 1
+        )
+        label = f"{name} (no-op)" if edge and name == action else name  # moving into the edge
+        d.text((x0 + bw / 2, y0 + 2), label, font=small, fill=TEXT, anchor="ma")

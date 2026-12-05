@@ -36,10 +36,13 @@
   th:first-child, td:first-child { text-align:left; }
   th { color:var(--mut); font-weight:500; }
   .legend { color:var(--mut); font-size:12px; margin-top:14px; max-width:900px; }
+  .embed main { padding:12px 12px 16px; } .embed h1, .embed p.sub { display:none; }
+  .embed table { margin-top:14px; }
   .sw { display:inline-block; width:10px; height:10px; border-radius:2px; margin:0 4px 0 10px; vertical-align:-1px; }
 </style>
 </head>
 <body>
+<script>if (/[?&]embed/.test(location.search)) document.documentElement.classList.add('embed');</script>
 <main>
   <h1>LaneRunner × Laya: real-time replay</h1>
   <p class="sub">Unseen levels played in real time: the world keeps moving while a policy thinks. A tick spent thinking runs with no new input (<span style="color:var(--warn)">THINKING</span>). 1× is the game's real speed (4 to 14 ticks per second).</p>
@@ -62,7 +65,9 @@
     <span class="sw" style="background:#50aaf0"></span>gate (duck)
     <span class="sw" style="background:#fad73c"></span>coin.
     Bars = the policy's probability for each move at its latest decision; green = the move it played.
-    The planner searches the same 10 visible rows the models see.</p>
+    The planner searches the same 10 visible rows the models see. Numbers along the road = rows ahead.
+    Rules: a lane change is allowed while ducking or in the air; a move into the road edge does nothing (shown as "no-op");
+    jump/duck last 2 rows and start only from running.</p>
 </main>
 <script>
 const DATA = /*REPLAY_DATA*/null;
@@ -70,7 +75,7 @@ const DATA = /*REPLAY_DATA*/null;
 const CAM_H = 3.0, CAM_BACK = 4.75, PITCH = 0.20, FOCAL = 1.20, HORIZON = 0.275, LANE_W = 1.0;
 const SKY_TOP = [40, 52, 88], SKY_BOT = [120, 132, 170], GROUND_A = [58, 62, 74], GROUND_B = [66, 70, 84], LINE = [150, 156, 175];
 const COL = { 'T': [205, 70, 70], '#': [150, 150, 162], '_': [235, 160, 40], '^': [80, 170, 240], 'o': [250, 215, 60] };
-const RUNNER = [90, 225, 120], DEAD = [240, 60, 60];
+const RUNNER = [90, 225, 120], DEAD = [240, 60, 60], MARK = [205, 210, 225];
 const $ = id => document.getElementById(id);
 const mix = (c, d, t) => c.map((v, i) => Math.round(v + (d[i] - v) * t));
 const shade = (c, k) => c.map(v => Math.max(0, Math.min(255, Math.round(v * k))));
@@ -152,6 +157,12 @@ function scene(ctx, w, h, rec, t) {
     const lx = -half + i * LANE_W, a = cam.p(lx, 0, -1.2), b = cam.p(lx, 0, view + 1);
     ctx.beginPath(); ctx.moveTo(...a); ctx.lineTo(...b); ctx.stroke();
   }
+  ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+  for (let k = 1; k <= Math.min(view, 6); k++) {  // row-distance markers (MARK_ROWS = 6 in scene3d.py)
+    const z = k - f, [mx, my] = cam.p(-half - 0.08, 0, z);
+    ctx.font = `${Math.max(6, cam.f * 0.22 / (z + CAM_BACK)).toFixed(1)}px system-ui, sans-serif`;
+    ctx.fillStyle = cam.fog(MARK, z); ctx.fillText(String(k), mx, my);
+  }
   const e = f * f * (3 - 2 * f);
   let rx = xs[s.lane], ry = lift(s);
   if (nx) { rx += (xs[nx.lane] - xs[s.lane]) * e; ry += (lift(nx) - ry) * e; }
@@ -196,6 +207,7 @@ function draw() {
     scene(ctx, w, h, pl.rec, T);
     const fr = pl.rec.frames, j = Math.min(Math.floor(T), fr.length - 1), f = fr[j];
     let dec = null; for (let i = j; i >= 0; i--) if (fr[i].p) { dec = fr[i]; break; }  // latest finished decision
+    const edge = dec && ((dec.a === 'left' && dec.lane === 0) || (dec.a === 'right' && dec.lane === DATA.n_lanes - 1));
     const st = pl.card.querySelector('.st');
     st.innerHTML = !f.alive ? '<span class="dead">CRASHED</span> at row ' + f.t : (j === fr.length - 1 && f.t >= DATA.length ? '<span class="done">FINISHED</span>' : `row ${f.t} · coins ${f.coins}`);
     pl.card.querySelector('.badge').style.visibility = f.stale && f.alive ? 'visible' : 'hidden';
@@ -203,6 +215,8 @@ function draw() {
     pl.card.querySelectorAll('.p').forEach((el, i) => {
       el.classList.toggle('pick', !!dec && dec.a === DATA.actions[i]);
       el.querySelector('i').style.height = dec ? (100 * dec.p[i]).toFixed(1) + '%' : '0';
+      const a = DATA.actions[i];
+      el.querySelector('span').textContent = edge && dec.a === a ? a + ' (no-op)' : a;
     });
   }
   $('clock').textContent = `tick ${Math.floor(T)} / ${maxLen() - 1}`;

@@ -54,7 +54,7 @@ def test_scene3d_renders_and_freezes_without_next_state(cfg):
     level = make_level(cfg, ["...", "o.T", "_.#", "^..", ".T."] + ["..."] * 10)
     s = initial_state(cfg)
     nxt = step(level, s, Action.STAY, cfg)
-    hud = {"title": "t", "stale": False, "latency_ms": 1.0}
+    hud = {"title": "t", "stale": False, "latency_ms": 1.0, "n_lanes": cfg.n_lanes}
     probs = (0.1, 0.1, 0.1, 0.1, 0.6)
     a = render_scene(level, s, nxt, 0.0, probs, "stay", hud, cfg, (120, 100))
     b = render_scene(level, s, nxt, 0.5, probs, "stay", hud, cfg, (120, 100))

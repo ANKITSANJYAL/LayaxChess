@@ -215,7 +215,28 @@ def test_demo_timeline_marks_stale_ticks_and_uses_applied_latency(cfg):
     level = make_level(cfg, ["..."] * 12)
     wp = WindowPolicy(StayPolicy(cfg, smoothing=0.05), cfg)
     res = play_level(level, wp, cfg, realtime=True, latency_override_s=0.6)
-    tl = timeline(res)
+    tl = timeline(res, cfg)
     assert len(tl) == len(res.steps) + 1 and tl[-1][1] is None
     assert [stale for _, _, stale in tl[:3]] == [True, True, False]
     assert all(d.latency_s == 0.6 for _, d, _ in tl[:-1])
+
+
+def test_demo_timeline_shows_the_pose_held_on_each_row(cfg):
+    """Duck at tick 0 lasts rows 1-2. The raw state after row 2 is RUN (timer spent), but the
+    runner passed the row-2 gate ducking, so the displayed pose on row 2 must be DUCK."""
+    from lanerunner.game.rules import Mode
+    from lanerunner.planner.search import Decision
+    from lanerunner.render.demo import timeline
+
+    class DuckOnce:
+        def act(self, w):
+            return Decision(Action.DUCK if w.rows[1] == "^^^" else Action.STAY, None, None, 0.0)
+
+    level = make_level(cfg, ["...", "...", "^^^"] + ["..."] * 10)
+    res = play_level(level, WindowPolicy(DuckOnce(), cfg), cfg, realtime=False)
+    assert res.final.alive
+    raw = {st.tick: st for st, _ in res.steps}
+    assert raw[2].mode == Mode.RUN  # what the replay used to draw on the gate row
+    shown = {st.tick: st for st, _, _ in timeline(res, cfg)}
+    assert shown[1].mode == Mode.DUCK and shown[2].mode == Mode.DUCK
+    assert shown[3].mode == Mode.RUN
