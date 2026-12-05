@@ -38,6 +38,11 @@
   .legend { color:var(--mut); font-size:12px; margin-top:14px; max-width:900px; }
   .embed main { padding:12px 12px 16px; } .embed h1, .embed p.sub { display:none; }
   .embed table { margin-top:14px; }
+  .embed .players { grid-template-columns:repeat(4, minmax(0, 1fr)); gap:10px; }
+  .embed .head { padding:8px 10px 4px; } .embed .name { font-size:13px; } .embed .lat { font-size:11px; }
+  .embed .p span { font-size:10px; } .embed .legend { display:none; }
+  .embed .head, .embed .status { flex-direction:column; align-items:flex-start; gap:0; }
+  @media (max-width:760px) { .embed .players { grid-template-columns:repeat(2, minmax(0, 1fr)); } }
   .sw { display:inline-block; width:10px; height:10px; border-radius:2px; margin:0 4px 0 10px; vertical-align:-1px; }
 </style>
 </head>

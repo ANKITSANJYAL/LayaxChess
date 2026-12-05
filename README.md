@@ -2,6 +2,8 @@
 
 **Fine-tuning a one-pass decision model to play a real-time game, and measuring what it gives up against exact search.**
 
+**[Project page](https://ankitsanjyal.github.io/LayaxChess/)** · **[Report](REPORT.md)** · **[Data card](docs/data_card.md)**
+
 We fine-tune [Laya](https://huggingface.co/convaiinnovations/laya), a ModernBERT-large *decision model*
 (state + typed question in → one probability per option out, in a single forward pass), to play
 **LaneRunner**, a headless 3-lane endless runner we built for this study. An exact planner provides
@@ -14,7 +16,7 @@ Negative results are included.
 </p>
 <p align="center"><sub>Unseen level 500009 in real time (the fine-tuned model's median level, chosen by rule). Left: zero-shot Laya crashes at row 7.
 Middle: fine-tuned Laya (44 ms/decision); it reaches row 230. Right: the 10-row planner finishes the level.
-<b><a href="https://ankitsanjyal.github.io/LayaxChess/report/replay.html">▶ Open the interactive 3D replay</a></b> (three full levels, four policies, real-time speed; source: <a href="docs/report/replay.html"><code>docs/report/replay.html</code></a>, also works offline).</sub></p>
+<b><a href="https://ankitsanjyal.github.io/LayaxChess/">▶ Project page with the interactive 3D replay</a></b> (three full levels, four policies, real-time speed; source: <a href="docs/report/replay.html"><code>docs/report/replay.html</code></a>, also works offline).</sub></p>
 
 ## Key results
 Deployed model = R2 representation, fine-tuned 2 epochs, plus one DAgger epoch and a fitted temperature (T = 1.31).

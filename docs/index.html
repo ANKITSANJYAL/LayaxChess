@@ -2,12 +2,274 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>LaneRunner × Laya</title>
-<meta http-equiv="refresh" content="0; url=report/replay.html">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<style>body{margin:0;background:#12141b;color:#eceef5;font:16px/1.5 system-ui,sans-serif;display:grid;place-items:center;height:100vh}a{color:#5ae178}</style>
+<title>How Much Does One Forward Pass Give Up? | LaneRunner × Laya</title>
+<meta name="description" content="Fine-tuning the Laya decision model to play a real-time 3-lane runner, benchmarked against exact search: survival, a real-time race, calibration, latency and cost.">
+<meta property="og:title" content="How Much Does One Forward Pass Give Up? LaneRunner × Laya">
+<meta property="og:description" content="A one-pass decision model vs exact search in a real-time game: 0.996 optimal moves, yet it crashes on most levels. Interactive 3D replay.">
+<meta property="og:image" content="https://ankitsanjyal.github.io/LayaxChess/report/figures/race_latency.png">
+<style>
+  :root {
+    --ink:#1f2328; --ink2:#57606a; --rule:#d0d7de; --soft:#f6f8fa; --accent:#1a73e8; --accent-ink:#ffffff;
+    --good:#1e7f3c; --bad:#c62828; --max:980px;
+  }
+  * { box-sizing:border-box; }
+  html { scroll-behavior:smooth; }
+  body { margin:0; color:var(--ink); background:#fff; font:17px/1.65 "Inter", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
+  a { color:var(--accent); text-decoration:none; } a:hover { text-decoration:underline; }
+  .wrap { max-width:var(--max); margin:0 auto; padding:0 24px; }
+  header.hero { text-align:center; padding:64px 0 28px; }
+  .venue { font-size:13px; letter-spacing:.12em; text-transform:uppercase; color:var(--ink2); margin-bottom:14px; }
+  h1 { font-family:"Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif; font-weight:600; font-size:clamp(30px, 4.6vw, 46px); line-height:1.15; margin:0 auto 10px; max-width:860px; letter-spacing:-.01em; }
+  .subtitle { font-size:clamp(17px, 2.2vw, 21px); color:var(--ink2); max-width:760px; margin:0 auto 22px; line-height:1.45; }
+  .authors { font-size:18px; margin-bottom:4px; }
+  .affil { color:var(--ink2); font-size:15px; margin-bottom:24px; }
+  .buttons { display:flex; flex-wrap:wrap; justify-content:center; gap:10px; }
+  .btn { display:inline-flex; align-items:center; gap:8px; padding:9px 18px; border-radius:999px; background:#24292f; color:#fff; font-size:15px; font-weight:500; }
+  .btn:hover { background:#000; text-decoration:none; }
+  .btn svg { width:17px; height:17px; fill:currentColor; }
+  .btn.primary { background:var(--accent); } .btn.primary:hover { background:#1558b0; }
+  section { padding:30px 0; }
+  h2 { font-family:"Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif; font-weight:600; font-size:28px; margin:0 0 14px; text-align:center; }
+  h3 { font-size:19px; margin:26px 0 8px; }
+  p { margin:0 0 14px; }
+  .lead { font-size:18px; }
+  .abstract { background:var(--soft); border-radius:14px; padding:26px 30px; text-align:justify; hyphens:auto; }
+  .teaser { background:#12141b; border-radius:14px; overflow:hidden; box-shadow:0 10px 30px rgba(0,0,0,.18); }
+  .teaser iframe { display:block; width:100%; height:640px; border:0; }
+  figure { margin:22px 0; }
+  figure img { display:block; width:100%; height:auto; border-radius:8px; }
+  figcaption { font-size:15px; color:var(--ink2); margin-top:10px; line-height:1.55; }
+  figcaption b { color:var(--ink); }
+  .stats { display:grid; grid-template-columns:repeat(auto-fit, minmax(200px, 1fr)); gap:14px; margin:8px 0 6px; }
+  .stat { border:1px solid var(--rule); border-radius:12px; padding:18px 18px 14px; }
+  .stat .v { font-size:34px; font-weight:650; letter-spacing:-.02em; font-variant-numeric:tabular-nums; line-height:1.1; }
+  .stat .k { font-size:14px; color:var(--ink2); margin-top:6px; line-height:1.4; }
+  table { width:100%; border-collapse:collapse; font-variant-numeric:tabular-nums; font-size:15px; margin:6px 0 4px; }
+  caption { caption-side:top; text-align:left; font-size:15px; color:var(--ink2); padding-bottom:8px; line-height:1.5; }
+  caption b { color:var(--ink); }
+  thead tr { border-top:2px solid var(--ink); border-bottom:1px solid var(--ink); }
+  tbody tr:last-child { border-bottom:2px solid var(--ink); }
+  th, td { padding:7px 10px; text-align:right; white-space:nowrap; }
+  th:first-child, td:first-child { text-align:left; white-space:normal; }
+  th { font-weight:600; }
+  tr.ours td { font-weight:650; }
+  tr.ref td { color:var(--ink2); font-style:italic; }
+  .tablewrap { overflow-x:auto; }
+  table.nowrap1 td:first-child { white-space:nowrap; }
+  .two { display:grid; grid-template-columns:1fr 1fr; gap:22px; align-items:start; }
+  @media (max-width:820px) { .two { grid-template-columns:1fr; } .teaser iframe { height:1180px; } }
+  ul.tight { margin:0 0 14px; padding-left:22px; } ul.tight li { margin:4px 0; }
+  .callout { border-left:4px solid var(--accent); background:#f1f6fe; padding:14px 18px; border-radius:0 10px 10px 0; margin:16px 0; }
+  pre { background:var(--soft); border:1px solid var(--rule); border-radius:10px; padding:16px 18px; overflow-x:auto; font-size:14px; line-height:1.5; }
+  .copy { float:right; font:13px system-ui, sans-serif; background:#fff; border:1px solid var(--rule); border-radius:6px; padding:4px 10px; cursor:pointer; }
+  footer { border-top:1px solid var(--rule); color:var(--ink2); font-size:14px; padding:26px 0 48px; margin-top:20px; text-align:center; }
+  .num { font-variant-numeric:tabular-nums; }
+  nav.toc { display:flex; flex-wrap:wrap; justify-content:center; gap:6px 18px; font-size:15px; margin-top:22px; }
+</style>
 </head>
 <body>
-<p>LaneRunner × Laya: opening the <a href="report/replay.html">interactive 3D replay</a>… · <a href="https://github.com/ANKITSANJYAL/LayaxChess">repository</a></p>
+
+<header class="hero wrap">
+  <div class="venue">Technical report · December 2026</div>
+  <h1>How Much Does One Forward Pass Give Up?</h1>
+  <p class="subtitle">Fine-tuning the Laya decision model to play a real-time 3-lane runner, and benchmarking it against exact search.</p>
+  <div class="authors">Ankit Sanjyal</div>
+  <div class="affil">Independent project · built on Laya (ConvAI Innovations, Apache-2.0)</div>
+  <div class="buttons">
+    <a class="btn primary" href="https://github.com/ANKITSANJYAL/LayaxChess/blob/main/REPORT.md"><svg viewBox="0 0 24 24"><path d="M6 2h9l5 5v15H6V2zm8 1.5V8h4.5L14 3.5zM8 12h8v1.5H8V12zm0 3.5h8V17H8v-1.5zm0-7h4V10H8V8.5z"/></svg>Report</a>
+    <a class="btn" href="https://github.com/ANKITSANJYAL/LayaxChess"><svg viewBox="0 0 24 24"><path d="M12 .5a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.56v-2c-3.2.7-3.88-1.37-3.88-1.37-.52-1.33-1.28-1.69-1.28-1.69-1.05-.71.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.68 0-1.25.45-2.28 1.19-3.08-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.8 1.19 1.83 1.19 3.08 0 4.41-2.7 5.38-5.26 5.67.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .5z"/></svg>Code</a>
+    <a class="btn" href="#demo"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>Interactive demo</a>
+    <a class="btn" href="https://github.com/ANKITSANJYAL/LayaxChess/blob/main/docs/data_card.md"><svg viewBox="0 0 24 24"><path d="M4 4h16v4H4V4zm0 6h16v4H4v-4zm0 6h16v4H4v-4z"/></svg>Data card</a>
+    <a class="btn" href="#bibtex"><svg viewBox="0 0 24 24"><path d="M6 17h3l2-4V7H5v6h3l-2 4zm8 0h3l2-4V7h-6v6h3l-2 4z"/></svg>BibTeX</a>
+  </div>
+  <nav class="toc"><a href="#abstract">Abstract</a><a href="#method">Method</a><a href="#results">Results</a><a href="#realtime">Real-time race</a><a href="#calibration">Calibration</a><a href="#errors">Failure analysis</a><a href="#cost">Latency &amp; cost</a><a href="#discussion">Discussion</a></nav>
+</header>
+
+<section id="demo" class="wrap" style="padding-top:8px">
+  <div class="teaser"><iframe src="report/replay.html?embed" title="Interactive 3D replay of LaneRunner levels" loading="lazy"></iframe></div>
+  <figure style="margin-top:12px"><figcaption><b>Figure 1. Interactive replay (live).</b> Four policies play the same unseen level in real time:
+  zero-shot Laya, fine-tuned Laya on Apple MPS (44 ms per decision) and on CPU (103 ms), and an exact planner that searches the same 10 visible rows.
+  Use the level menu, the scrubber and the speed control. Bars show each policy's move probabilities; numbers along the road count rows ahead.
+  Levels were chosen by a fixed rule (median, a finished level, the earliest crash), not by eye. The very first decision of each model includes one-off warm-up (e.g. 337 ms), which can cost one tick at the start. <a href="report/replay.html">Open full screen ↗</a></figcaption></figure>
+</section>
+
+<section class="wrap">
+  <div class="stats">
+    <div class="stat"><div class="v">0.996</div><div class="k">optimal-move rate on held-out states (zero-shot: 0.668)</div></div>
+    <div class="stat"><div class="v">203 / 300</div><div class="k">mean rows survived on unseen levels, 2× the hand-written heuristic</div></div>
+    <div class="stat"><div class="v" style="color:var(--bad)">68 %</div><div class="k">of levels still end in a crash; 100 % out of distribution</div></div>
+    <div class="stat"><div class="v">6 ms</div><div class="k">per decision on an RTX 4090 (<span class="num">$0.51</span> per 1M decisions batched)</div></div>
+  </div>
+</section>
+
+<section id="abstract" class="wrap">
+  <h2>Abstract</h2>
+  <div class="abstract">
+    <p>Decision models answer a structured question about a state with one probability per option, in a single forward pass.
+    We ask how much such a "System 1" policy gives up against explicit search when it has to act in real time. We build LaneRunner,
+    a headless 3-lane endless runner with an exact planner, and fine-tune Laya (ModernBERT-large) on 50k planner-labelled states,
+    with soft labels that spread probability over equally good moves, one round of DAgger, and temperature calibration.</p>
+    <p>Fine-tuning raises the optimal-move rate from 0.67 to 0.996 and doubles survival over a hand-written heuristic. Yet the model
+    still crashes on 68 % of unseen levels and on every out-of-distribution level, while the planner, which sees exactly the same 10-row window,
+    never crashes. A 0.4 % per-move error rate compounds over 300 moves. Its confident errors are almost all lane changes into lanes that close a few rows later.
+    In a real-time race the model never loses a tick at 6 to 44 ms per decision, but fails completely at 300 ms or more, the latency of an LLM call.
+    The model is well calibrated against its soft labels (ECE 0.006). The usual best-move ECE (0.55) is an artefact of tied moves,
+    so a confidence-gated fallback hurts rather than helps. We release the game, the training and evaluation code, all configs and an interactive 3D replay.</p>
+  </div>
+</section>
+
+<section id="method" class="wrap">
+  <h2>Method</h2>
+  <figure>
+    <svg viewBox="0 0 940 250" role="img" aria-label="Pipeline: the game engine produces a visible window and planner labels; the window is encoded as text for Laya, trained on soft labels, refined with DAgger and calibrated" style="width:100%;height:auto">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#57606a"/></marker></defs>
+      <style>.b{fill:#fff;stroke:#1f2328;stroke-width:1.4}.h{fill:#e8f0fe;stroke:#1a73e8;stroke-width:1.6}.g{fill:#f6f8fa;stroke:#8c959f;stroke-width:1.2}.t{font:600 14px system-ui,sans-serif;fill:#1f2328}.s{font:12.5px system-ui,sans-serif;fill:#57606a}.l{stroke:#57606a;stroke-width:1.5;fill:none;marker-end:url(#ar)}</style>
+      <rect class="b" x="10" y="85" width="150" height="70" rx="10"/><text class="t" x="85" y="114" text-anchor="middle">LaneRunner</text><text class="s" x="85" y="133" text-anchor="middle">seeded levels, 3 lanes</text>
+      <rect class="b" x="215" y="20" width="160" height="70" rx="10"/><text class="t" x="295" y="49" text-anchor="middle">Visible window</text><text class="s" x="295" y="68" text-anchor="middle">next 10 rows + pose</text>
+      <rect class="b" x="215" y="150" width="160" height="70" rx="10"/><text class="t" x="295" y="179" text-anchor="middle">Exact planner</text><text class="s" x="295" y="198" text-anchor="middle">search over 10 rows</text>
+      <rect class="b" x="430" y="20" width="160" height="70" rx="10"/><text class="t" x="510" y="49" text-anchor="middle">Text encoding</text><text class="s" x="510" y="68" text-anchor="middle">runner-centred words</text>
+      <rect class="b" x="430" y="150" width="160" height="70" rx="10"/><text class="t" x="510" y="179" text-anchor="middle">Soft labels</text><text class="s" x="510" y="198" text-anchor="middle">ties share probability</text>
+      <rect class="h" x="645" y="85" width="140" height="70" rx="10"/><text class="t" x="715" y="114" text-anchor="middle">Laya</text><text class="s" x="715" y="133" text-anchor="middle">one forward pass</text>
+      <rect class="g" x="830" y="85" width="100" height="70" rx="10"/><text class="t" x="880" y="114" text-anchor="middle">5 move</text><text class="s" x="880" y="133" text-anchor="middle">probabilities</text>
+      <path class="l" d="M160 105 C185 105 190 55 213 55"/><path class="l" d="M160 135 C185 135 190 185 213 185"/>
+      <path class="l" d="M375 55 H428"/><path class="l" d="M375 185 H428"/>
+      <path class="l" d="M590 55 C620 55 620 110 643 110"/><path class="l" d="M590 185 C620 185 620 130 643 130"/><text class="s" x="628" y="178">train</text>
+      <path class="l" d="M785 120 H828"/>
+      <path class="l" d="M715 155 C715 240 300 245 160 160" stroke-dasharray="5 4"/><text class="s" x="430" y="244" text-anchor="middle">DAgger: play the model, relabel the visited states with the planner, retrain</text>
+    </svg>
+    <figcaption><b>Figure 2. Pipeline.</b> The game engine produces the visible window (the only model input) and planner labels.
+    Laya is trained on soft labels, refined with one DAgger round, and calibrated with a temperature fitted on validation states.</figcaption>
+  </figure>
+  <div class="two">
+    <div>
+      <h3>Game and the leakage rule</h3>
+      <p>Each tick the runner chooses one of five moves: <i>left, right, jump, duck, stay</i>. Trains and walls require a lane change, hurdles a jump, gates a duck.
+      A lane change is allowed mid-jump or mid-duck. The game speeds up from 4 to 7 ticks/s; out-of-distribution (OOD) levels run at 8 to 14 ticks/s with denser, unseen obstacle patterns.
+      Models see <b>only</b> the next 10 rows: a test scrambles every hidden row and checks that the model input does not change.</p>
+    </div>
+    <div>
+      <h3>Labels, training and the real-time rule</h3>
+      <p>The planner scores each move by rows survived (then coins) over a 10-row search. Equally good moves share the label probability,
+      so the model learns which moves are equivalent rather than an arbitrary tie-break. In <b>real-time</b> evaluation the world keeps ticking while a policy thinks:
+      ticks that pass before its answer is ready run with no new input.</p>
+    </div>
+  </div>
+</section>
+
+<section id="results" class="wrap">
+  <h2>Results</h2>
+  <div class="tablewrap"><table>
+    <caption><b>Table 1. Offline accuracy and whole-level survival.</b> Offline: 5,128 held-out states. Closed loop: 50 unseen levels of 300 rows per condition (± = SD over levels).
+    <i>Optimal</i> = move among the planner's best; <i>fatal</i> = move that crashes within 10 rows although a safe move existed.</caption>
+    <thead><tr><th>Policy</th><th>Optimal ↑</th><th>Fatal ↓</th><th>NLL ↓</th><th>Distance (in-dist) ↑</th><th>Crash rate ↓</th><th>Distance (OOD) ↑</th></tr></thead>
+    <tbody>
+      <tr><td>Always stay</td><td>0.675</td><td>0.251</td><td>3.86</td><td>10.4 ± 3.8</td><td>1.00</td><td>8.3</td></tr>
+      <tr><td>Random</td><td>0.654</td><td>0.276</td><td>1.61</td><td>11.2 ± 5.1</td><td>1.00</td><td>9.1</td></tr>
+      <tr><td>Hand-written heuristic</td><td>0.921</td><td>0.009</td><td>2.83</td><td>104.0 ± 87.5</td><td>0.94</td><td>63.7</td></tr>
+      <tr><td>Laya zero-shot</td><td>0.668</td><td>0.259</td><td>1.74</td><td>10.4 ± 3.8</td><td>1.00</td><td>8.3</td></tr>
+      <tr><td>Laya fine-tuned, grid encoding (R1)</td><td>0.986</td><td>0.008</td><td>1.08</td><td>145.7 ± 92.0</td><td>0.84</td><td>50.7</td></tr>
+      <tr><td>Laya fine-tuned, runner-centred (R2)</td><td>0.994</td><td>0.003</td><td>1.07</td><td>190.4 ± 97.8</td><td>0.76</td><td>90.1</td></tr>
+      <tr class="ours"><td>+ DAgger + temperature (deployed)</td><td>0.996</td><td>0.002</td><td>1.06</td><td>203.5 ± 93.4</td><td>0.68</td><td>96.6</td></tr>
+      <tr class="ref"><td>Exact planner, same 10-row window</td><td>1.000*</td><td>0.000*</td><td>—</td><td>300.0 ± 0.0</td><td>0.00</td><td>300.0</td></tr>
+    </tbody>
+  </table></div>
+  <p style="font-size:14px;color:var(--ink2)">* By definition (the planner produces the labels). A control that trained one more epoch without DAgger data reached 196.2 rows, so most of DAgger's gain comes from the extra epoch.</p>
+  <div class="callout"><b>The information is in the window.</b> The planner never crashes, in or out of distribution, using exactly the model's input.
+  The remaining gap is a learning gap: a 0.4 % per-move error rate compounds over 300 moves (0.996<sup>300</sup> ≈ 0.30, close to the 30–32 % of levels the model actually finishes).</div>
+</section>
+
+<section id="realtime" class="wrap">
+  <h2>Real-time race</h2>
+  <div class="two">
+    <figure style="margin-top:0"><img src="report/figures/race_latency.png" alt="Distance against thinking time per decision; in-distribution and OOD curves fall off a cliff above one tick period">
+      <figcaption><b>Figure 3.</b> Distance against thinking time for the deployed model. The first two points are measured (MPS, CPU); the others replay the model with a fixed simulated latency.
+      Survival collapses once thinking takes longer than one game tick.</figcaption></figure>
+    <div class="tablewrap"><table>
+      <caption><b>Table 2. Real-time play</b> (50 levels each).</caption>
+      <thead><tr><th>Policy (thinking time)</th><th>In-dist</th><th>OOD</th></tr></thead>
+      <tbody>
+        <tr class="ref"><td>Planner (0.14 ms)</td><td>300.0</td><td>300.0</td></tr>
+        <tr class="ours"><td>Fine-tuned, MPS (44 ms)</td><td>203.4</td><td>94.3</td></tr>
+        <tr><td>Fine-tuned, CPU (103 ms)</td><td>192.9</td><td>31.2</td></tr>
+        <tr><td>Simulated 150 ms</td><td>193.5</td><td>9.7</td></tr>
+        <tr><td>Simulated 300 ms</td><td>11.9</td><td>8.2</td></tr>
+        <tr><td>Simulated 1 s (LLM-like)</td><td>10.4</td><td>8.3</td></tr>
+        <tr><td>Heuristic (0.01 ms)</td><td>104.0</td><td>63.7</td></tr>
+        <tr><td>Zero-shot, MPS (43 ms)</td><td>10.4</td><td>8.3</td></tr>
+      </tbody>
+    </table></div>
+  </div>
+  <p>On OOD levels a tick lasts 71 to 125 ms, so the 103 ms CPU model starts losing ticks as the game speeds up: <b>30 of its 50 fatal mistakes happened on ticks where it was still thinking</b>.
+  At 300 ms or more per decision, the fine-tuned model is no better than always staying put.</p>
+</section>
+
+<section id="calibration" class="wrap">
+  <h2>Calibration</h2>
+  <figure><img src="report/figures/calibration_test.png" alt="Reliability diagrams: the best-move event is far from the diagonal because of ties; the soft-label event follows the diagonal">
+    <figcaption><b>Figure 4.</b> Reliability of the deployed model on held-out states, under two definitions of "correct". <b>Left:</b> "the move is one of the best": ECE 0.555,
+    because with <i>k</i> tied best moves an honest model puts about 1/<i>k</i> on each. <b>Right:</b> "the planner's probability of the move": ECE 0.006, so the model is calibrated against its labels.
+    A fitted temperature (T = 1.31) changes almost nothing. A confidence-gated fallback to the heuristic is worse at every threshold, because low top-probability marks safe tied states, not risky ones.</figcaption></figure>
+</section>
+
+<section id="errors" class="wrap">
+  <h2>Failure analysis</h2>
+  <figure><a href="report/figures/worst_test.png"><img src="report/figures/worst_test_top10.png" alt="The 10 most confident non-optimal moves, each with the visible window and the model's probabilities"></a>
+    <figcaption><b>Figure 5.</b> The 10 most confident non-optimal moves on held-out states (<a href="report/figures/worst_test.png">all 20</a>, <a href="report/figures/worst_ood.png">OOD</a>) (22 errors in 5,128 states; 12 fatal; one at confidence ≥ 0.9).
+    Each tile shows the window (runner at the bottom), the model's probabilities, and an ✕ on moves the planner rates fatal.
+    <b>12 of 20 (and 18 of 20 out of distribution) are lane changes</b> into a lane that closes within the window, while staying, jumping or ducking was safe.
+    Out of distribution, five errors are made with confidence ≥ 0.9 (up to 0.995).</figcaption></figure>
+</section>
+
+<section id="cost" class="wrap">
+  <h2>Latency and cost</h2>
+  <div class="tablewrap"><table class="nowrap1">
+    <caption><b>Table 3. Per-decision latency and cost of the deployed model.</b> Batch 1 is what real-time play needs; batch 32 is offline labelling. GPU: RTX 4090 at $0.89/h.</caption>
+    <thead><tr><th>Device / mode</th><th>p50</th><th>p95</th><th>Batch 1 (decisions/s)</th><th>Batch 32 (decisions/s)</th><th>$ per 1M (batch 1)</th><th>$ per 1M (batch 32)</th></tr></thead>
+    <tbody>
+      <tr><td>RTX 4090, stock</td><td>30.6 ms</td><td>38.9 ms</td><td>31</td><td>384</td><td>7.88</td><td>0.64</td></tr>
+      <tr><td>RTX 4090, <code>compile</code></td><td>9.8 ms</td><td>10.9 ms</td><td>101</td><td>486</td><td>2.46</td><td><b>0.51</b></td></tr>
+      <tr class="ours"><td>RTX 4090, <code>fast</code> (TileLang)</td><td>6.0 ms</td><td>6.1 ms</td><td>167</td><td>431</td><td>1.48</td><td>0.57</td></tr>
+      <tr><td>Apple M-series, MPS</td><td>43.6 ms</td><td>48.6 ms</td><td>23</td><td>31</td><td colspan="2" style="text-align:center">own hardware: 12.1 h per 1M</td></tr>
+      <tr><td>Apple M-series, CPU</td><td>104 ms</td><td>114 ms</td><td>9.5</td><td>14</td><td colspan="2" style="text-align:center">own hardware: 29.3 h per 1M</td></tr>
+      <tr class="ref"><td>Exact planner (Python, CPU)</td><td>0.12 ms</td><td>0.16 ms</td><td>7,811</td><td>—</td><td colspan="2" style="text-align:center">2.1 min per 1M</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section id="discussion" class="wrap">
+  <h2>Discussion: System 1 vs System 2</h2>
+  <p class="lead">On this game, explicit search wins on every axis. The planner is perfect, about 50× faster than the fastest GPU forward pass, and needs no GPU.
+  LaneRunner is small enough for exact search over the window to take a fraction of a millisecond.</p>
+  <ul class="tight">
+    <li><b>Why train a one-pass model at all?</b> Exact search needs an exact simulator. Most real decisions have none, are described only in text, or have search spaces far too large.
+    The toy has a simulator <i>on purpose</i>, so that we can grade the model exactly and measure what a single forward pass gives up.</li>
+    <li><b>What it gives up:</b> short-horizon "trap" mistakes. A lane change into a lane that closes 3 to 5 rows later is exactly what a little look-ahead removes.</li>
+    <li><b>What it wins:</b> latency. At 6 to 44 ms it never misses a tick here, whereas any policy at LLM latency (≥ 300 ms) fails completely, whatever its reasoning quality.</li>
+    <li><b>A practical hybrid</b> (untested): keep the one-pass model, and verify its top move with a cheap 2 to 3 row look-ahead.</li>
+  </ul>
+  <h3>Limitations</h3>
+  <p>A synthetic game with a perfect simulator: absolute numbers do not transfer to real tasks. Each training arm has one seed, and each closed-loop condition
+  has 50 levels (standard error of mean distance ≈ ±13 rows). OOD play is unsolved. No LLM was run; LLM-like latency is simulated. Full details are in the
+  <a href="https://github.com/ANKITSANJYAL/LayaxChess/blob/main/REPORT.md#limitations">report</a>.</p>
+</section>
+
+<section id="bibtex" class="wrap">
+  <h2>BibTeX</h2>
+  <pre><button class="copy" onclick="navigator.clipboard.writeText(document.getElementById('bib').textContent);this.textContent='Copied'">Copy</button><code id="bib">@misc{lanerunner_laya_2026,
+  title  = {How Much Does One Forward Pass Give Up? Fine-tuning the Laya Decision Model for Real-Time Play},
+  author = {Sanjyal, Ankit},
+  year   = {2026},
+  note   = {Technical report},
+  url    = {https://github.com/ANKITSANJYAL/LayaxChess}
+}</code></pre>
+</section>
+
+<footer class="wrap">
+  Code and synthetic data: <a href="https://github.com/ANKITSANJYAL/LayaxChess/blob/main/LICENSE">Apache-2.0</a>.
+  Laya model and code by ConvAI Innovations (Apache-2.0). Total GPU cost of the project: ≈ $2.45.<br>
+  This page is static and self-contained; the replay above runs entirely in your browser.
+</footer>
+
 </body>
 </html>
