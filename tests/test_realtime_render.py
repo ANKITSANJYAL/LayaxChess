@@ -41,3 +41,24 @@ def test_frame_and_gif(cfg, tmp_path):
     save_gif(frames, tmp_path / "x.gif", fps=5)
     assert (tmp_path / "x.gif").stat().st_size > 0
     assert render_frame(lv, ep.final, None, cfg, cell).size == frames[0].size
+
+
+def test_scene3d_renders_and_freezes_without_next_state(cfg):
+    """3D demo frame: right size; frac only matters while moving (no next state = frozen)."""
+    from conftest import make_level
+
+    from lanerunner.game.engine import initial_state, step
+    from lanerunner.game.rules import Action
+    from lanerunner.render.scene3d import render_scene
+
+    level = make_level(cfg, ["...", "o.T", "_.#", "^..", ".T."] + ["..."] * 10)
+    s = initial_state(cfg)
+    nxt = step(level, s, Action.STAY, cfg)
+    hud = {"title": "t", "stale": False, "latency_ms": 1.0}
+    probs = (0.1, 0.1, 0.1, 0.1, 0.6)
+    a = render_scene(level, s, nxt, 0.0, probs, "stay", hud, cfg, (120, 100))
+    b = render_scene(level, s, nxt, 0.5, probs, "stay", hud, cfg, (120, 100))
+    c = render_scene(level, s, None, 0.5, probs, "stay", hud, cfg, (120, 100))
+    assert a.size == (120, 100)
+    assert a.tobytes() != b.tobytes()  # the world scrolls between ticks
+    assert a.tobytes() == c.tobytes()  # frozen: frac ignored
