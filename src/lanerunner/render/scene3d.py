@@ -115,18 +115,75 @@ def _height(s: RunnerState) -> float:
     return 0.55 if s.mode == Mode.AIR else 0.0
 
 
-def _runner(d, cam, x: float, lift: float, duck: bool, alive: bool) -> None:
+PANTS, SKIN, HAIR, SHOE = (45, 55, 85), (236, 196, 160), (55, 38, 28), (235, 235, 240)
+FIG = 1.15  # figure size (crouched head top 0.60 stays under the gate beam at 0.62)
+
+
+def runner_pose(duck: bool, air: float, phase: float) -> dict:
+    """Joint offsets (dx, dy) in world units from the runner's foot point, seen from behind.
+    `air` in [0, 1] tucks the legs; `phase` (ticks) drives a stride per tick. Same in the JS."""
+    if duck:  # crouch: knees out, torso low
+        j = {"hip": (0, 0.20), "neck": (0, 0.36), "head": (0, 0.45), "head_r": 0.075,
+             "knee_l": (-0.17, 0.14), "knee_r": (0.17, 0.14),
+             "foot_l": (-0.12, 0.0), "foot_r": (0.12, 0.0),
+             "sh_l": (-0.11, 0.34), "sh_r": (0.11, 0.34), "hip_w": 0.08,
+             "elb_l": (-0.19, 0.27), "elb_r": (0.19, 0.27),
+             "hand_l": (-0.15, 0.19), "hand_r": (0.15, 0.19)}  # fmt: skip
+        return j
+    a = math.sin(math.pi * phase) * (1 - air)  # stride: +1 left foot up, -1 right foot up
+    lift_l = 0.14 * max(0.0, a) + 0.16 * air
+    lift_r = 0.14 * max(0.0, -a) + 0.16 * air
+    hand_up = 0.12 * air
+    return {
+        "hip": (0, 0.40), "neck": (0, 0.66), "head": (0, 0.76), "head_r": 0.085,
+        "knee_l": (-0.085, 0.21 + 0.5 * lift_l + 0.06 * air),
+        "knee_r": (0.085, 0.21 + 0.5 * lift_r + 0.06 * air),
+        "foot_l": (-0.075, lift_l), "foot_r": (0.075, lift_r),
+        "sh_l": (-0.12, 0.63), "sh_r": (0.12, 0.63), "hip_w": 0.085,
+        "elb_l": (-0.17, 0.54 - 0.04 * a + hand_up), "elb_r": (0.17, 0.54 + 0.04 * a + hand_up),
+        "hand_l": (-0.16, 0.45 - 0.10 * a + hand_up), "hand_r": (0.16, 0.45 + 0.10 * a + hand_up),
+    }  # fmt: skip
+
+
+def _runner(d, cam, x: float, lift: float, duck: bool, alive: bool, phase: float) -> None:
     sx, sy = cam.project(x, 0, 0)
     r = cam.f * 0.3 * LANE_W / math.hypot(CAM_BACK, CAM_H)
     d.ellipse((sx - r, sy - r * 0.25, sx + r, sy + r * 0.25), fill=(30, 32, 40))  # shadow
-    col = RUNNER if alive else DEAD
-    h = 0.42 if duck else 0.85
-    top = cam.project(x, lift + h, 0)[1]
-    bot = cam.project(x, lift, 0)[1]
-    w = r * (1.15 if duck else 0.8)
-    d.rounded_rectangle((sx - w, top, sx + w, bot), radius=int(w * 0.8), fill=col,
-                        outline=_shade(col, 0.6), width=max(1, int(r / 8)))  # fmt: skip
+    j = runner_pose(duck, min(1.0, lift / 0.55), phase)
+    scale = FIG * abs(cam.project(x, lift, 0)[1] - cam.project(x, lift + 1, 0)[1])  # px/unit
+
+    def P(k):  # joint -> screen
+        dx, dy = j[k]
+        return cam.project(x + FIG * dx, lift + FIG * dy, 0)
+
+    def limb(pts, col, w):
+        wpx = max(2, int(w * scale))
+        d.line([P(k) for k in pts], fill=col, width=wpx, joint="curve")
+        for k in pts:  # round caps and joints
+            px, py = P(k)
+            d.ellipse((px - wpx / 2, py - wpx / 2, px + wpx / 2, py + wpx / 2), fill=col)
+
+    shirt = RUNNER if alive else DEAD
+    for side in ("l", "r"):  # legs, then shoes
+        limb(["hip", f"knee_{side}", f"foot_{side}"], PANTS, 0.07)
+        fx, fy = P(f"foot_{side}")
+        sw = 0.05 * scale
+        d.ellipse((fx - sw, fy - sw * 0.6, fx + sw, fy + sw * 0.6), fill=SHOE)
+    hw = j["hip_w"]
+    hy0 = lift + FIG * j["hip"][1]
+    torso = [P("sh_l"), P("sh_r"), cam.project(x + FIG * hw, hy0, 0),
+             cam.project(x - FIG * hw, hy0, 0)]  # fmt: skip
+    d.polygon(torso, fill=shirt, outline=_shade(shirt, 0.6))
+    for side in ("l", "r"):
+        limb([f"sh_{side}", f"elb_{side}"], shirt, 0.055)  # sleeve
+        limb([f"elb_{side}", f"hand_{side}"], SKIN, 0.045)
+    hx, hy = P("head")
+    hr = j["head_r"] * scale
+    d.ellipse((hx - hr * 0.35, hy + hr * 0.75, hx + hr * 0.35, hy + hr * 1.25), fill=SKIN)  # neck
+    d.ellipse((hx - hr, hy - hr, hx + hr, hy + hr), fill=HAIR)  # back of the head: hair
     if not alive:
+        top, bot = P("head")[1] - hr, sy
+        w = r * 0.6
         d.line((sx - w, top, sx + w, bot), fill=TEXT, width=max(2, int(r / 5)))
         d.line((sx + w, top, sx - w, bot), fill=TEXT, width=max(2, int(r / 5)))
 
@@ -184,7 +241,7 @@ def render_scene(
     for k in range(cfg.view + 1, -1, -1):  # objects far -> near; outer lanes before centre
         z = k - f
         if not drawn_runner and z < 0.0:
-            _runner(d, cam, lane_x, lift, duck, s.alive)
+            _runner(d, cam, lane_x, lift, duck, s.alive, s.tick + f)
             drawn_runner = True
         for lane in sorted(range(cfg.n_lanes), key=lambda i: -abs(xs[i])):
             cell = level.cell(s.tick + k, lane)
@@ -192,7 +249,7 @@ def render_scene(
             if cell != Cell.EMPTY and z > -0.6 and not taken:
                 _object(d, cam, cell, xs[lane], z)
     if not drawn_runner:
-        _runner(d, cam, lane_x, lift, duck, s.alive)
+        _runner(d, cam, lane_x, lift, duck, s.alive, s.tick + f)
     _hud(d, w, h, s, probs, action, hud)
     return img.resize(size, Image.Resampling.LANCZOS)
 

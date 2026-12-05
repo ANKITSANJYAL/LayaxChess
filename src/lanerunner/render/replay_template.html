@@ -131,16 +131,46 @@ function object(ctx, cam, cell, xc, z) {
   }
 }
 const lift = f => (f.mode === 'air' ? 0.55 : 0);
-function runner(ctx, cam, x, y, duck, alive) {
+// --- runner figure: same joints as runner_pose() in scene3d.py (seen from behind) ---
+const PANTS = 'rgb(45,55,85)', SKIN = 'rgb(236,196,160)', HAIR = 'rgb(55,38,28)', SHOE = 'rgb(235,235,240)', FIG = 1.15;
+function runnerPose(duck, air, phase) {
+  if (duck) return { hip: [0, .20], head: [0, .45], head_r: .075, knee_l: [-.17, .14], knee_r: [.17, .14],
+    foot_l: [-.12, 0], foot_r: [.12, 0], sh_l: [-.11, .34], sh_r: [.11, .34], hip_w: .08,
+    elb_l: [-.19, .27], elb_r: [.19, .27], hand_l: [-.15, .19], hand_r: [.15, .19] };
+  const a = Math.sin(Math.PI * phase) * (1 - air), ll = .14 * Math.max(0, a) + .16 * air, lr = .14 * Math.max(0, -a) + .16 * air, up = .12 * air;
+  return { hip: [0, .40], head: [0, .76], head_r: .085,
+    knee_l: [-.085, .21 + .5 * ll + .06 * air], knee_r: [.085, .21 + .5 * lr + .06 * air], foot_l: [-.075, ll], foot_r: [.075, lr],
+    sh_l: [-.12, .63], sh_r: [.12, .63], hip_w: .085,
+    elb_l: [-.17, .54 - .04 * a + up], elb_r: [.17, .54 + .04 * a + up], hand_l: [-.16, .45 - .10 * a + up], hand_r: [.16, .45 + .10 * a + up] };
+}
+function runner(ctx, cam, x, y, duck, alive, phase) {
   const [sx, sy] = cam.p(x, 0, 0), r = cam.f * 0.3 * LANE_W / Math.hypot(CAM_BACK, CAM_H);
   ctx.beginPath(); ctx.ellipse(sx, sy, r, r * 0.25, 0, 0, 2 * Math.PI); ctx.fillStyle = '#1e2028'; ctx.fill();
-  const col = alive ? RUNNER : DEAD, h = duck ? 0.42 : 0.85, w = r * (duck ? 1.15 : 0.8);
-  const top = cam.p(x, y + h, 0)[1], bot = cam.p(x, y, 0)[1];
-  ctx.beginPath(); ctx.roundRect(sx - w, top, 2 * w, bot - top, w * 0.8);
-  ctx.fillStyle = rgb(col); ctx.fill(); ctx.lineWidth = Math.max(1, r / 8); ctx.strokeStyle = rgb(shade(col, 0.6)); ctx.stroke();
+  const j = runnerPose(duck, Math.min(1, y / 0.55), phase);
+  const scale = FIG * Math.abs(cam.p(x, y, 0)[1] - cam.p(x, y + 1, 0)[1]);
+  const P = k => cam.p(x + FIG * j[k][0], y + FIG * j[k][1], 0);
+  const limb = (ks, col, w) => {
+    ctx.strokeStyle = col; ctx.lineWidth = Math.max(2, w * scale); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.beginPath(); ks.forEach((k, i) => { const [px, py] = P(k); i ? ctx.lineTo(px, py) : ctx.moveTo(px, py); }); ctx.stroke();
+  };
+  const shirt = rgb(alive ? RUNNER : DEAD);
+  for (const s of ['l', 'r']) {
+    limb(['hip', 'knee_' + s, 'foot_' + s], PANTS, 0.07);
+    const [fx, fy] = P('foot_' + s), sw = 0.05 * scale;
+    ctx.beginPath(); ctx.ellipse(fx, fy, sw, sw * 0.6, 0, 0, 2 * Math.PI); ctx.fillStyle = SHOE; ctx.fill();
+  }
+  const hy0 = y + FIG * j.hip[1], hw = FIG * j.hip_w;
+  const torso = [P('sh_l'), P('sh_r'), cam.p(x + hw, hy0, 0), cam.p(x - hw, hy0, 0)];
+  ctx.beginPath(); torso.forEach(([px, py], i) => i ? ctx.lineTo(px, py) : ctx.moveTo(px, py)); ctx.closePath();
+  ctx.fillStyle = shirt; ctx.fill(); ctx.lineWidth = 1; ctx.strokeStyle = rgb(shade(alive ? RUNNER : DEAD, 0.6)); ctx.stroke();
+  for (const s of ['l', 'r']) { limb(['sh_' + s, 'elb_' + s], shirt, 0.055); limb(['elb_' + s, 'hand_' + s], SKIN, 0.045); }
+  const [hx, hy] = P('head'), hr = j.head_r * scale;
+  ctx.beginPath(); ctx.ellipse(hx, hy + hr, hr * 0.35, hr * 0.25, 0, 0, 2 * Math.PI); ctx.fillStyle = SKIN; ctx.fill();  // neck
+  ctx.beginPath(); ctx.arc(hx, hy, hr, 0, 2 * Math.PI); ctx.fillStyle = HAIR; ctx.fill();  // back of the head
   if (!alive) {
-    ctx.strokeStyle = '#fff'; ctx.lineWidth = Math.max(2, r / 5); ctx.beginPath();
-    ctx.moveTo(sx - w, top); ctx.lineTo(sx + w, bot); ctx.moveTo(sx + w, top); ctx.lineTo(sx - w, bot); ctx.stroke();
+    const top = hy - hr, w = r * 0.6;
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = Math.max(2, r / 5); ctx.lineCap = 'butt'; ctx.beginPath();
+    ctx.moveTo(sx - w, top); ctx.lineTo(sx + w, sy); ctx.moveTo(sx + w, top); ctx.lineTo(sx - w, sy); ctx.stroke();
   }
 }
 function scene(ctx, w, h, rec, t) {
@@ -175,7 +205,7 @@ function scene(ctx, w, h, rec, t) {
   let drawn = false;
   for (let k = view + 1; k >= 0; k--) {
     const z = k - f;
-    if (!drawn && z < 0) { runner(ctx, cam, rx, ry, s.mode === 'duck', s.alive); drawn = true; }
+    if (!drawn && z < 0) { runner(ctx, cam, rx, ry, s.mode === 'duck', s.alive, s.t + f); drawn = true; }
     const row = rec.rows[s.t + k];
     if (!row) continue;
     for (const lane of order) {
@@ -183,7 +213,7 @@ function scene(ctx, w, h, rec, t) {
       if (c !== '.' && z > -0.6 && !taken) object(ctx, cam, c, xs[lane], z);
     }
   }
-  if (!drawn) runner(ctx, cam, rx, ry, s.mode === 'duck', s.alive);
+  if (!drawn) runner(ctx, cam, rx, ry, s.mode === 'duck', s.alive, s.t + f);
 }
 // --- player UI ---
 let T = 0, playing = true, last = null, players = [];
