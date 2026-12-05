@@ -3,8 +3,8 @@
 out_dir: docs/report/figures
 data_run: runs/20261204-145413_stage2_data
 splits: [test, ood]
-worst_run: runs/WORST_RUN_ID            # filled in after the run
-race_run: runs/20261205-011053_stage6_race
+worst_run: runs/20261205-100458_worst_errors
+race_run: runs/20261205-092453_stage6_race
 metrics: {n_bins: 15, thresholds: [0.5, 0.7, 0.9], prob_floor: 1.0e-6, seed: 0}
 race_model_policies: [laya_ft_mps, laya_ft_cpu, laya_ft_lat150, laya_ft_lat300, laya_ft_lat600, laya_ft_lat1000]
 race_reference_policies: [planner_h10, heuristic]

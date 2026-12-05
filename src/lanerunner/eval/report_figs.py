@@ -72,7 +72,8 @@ def race_figure(race: dict, conf: dict, path: Path) -> None:
         ys = [pols[n]["realtime"][game]["summary"]["distance_mean"] for _, n in pts]
         label = "in-distribution" if game == "in_dist" else "OOD (faster)"
         ax.plot(xs, ys, color=color, lw=2, marker="o", ms=5, label=label)
-        ax.annotate(label, (xs[-1], ys[-1]), xytext=(6, 0), textcoords="offset points",
+        dy = 8 if game == "in_dist" else -12  # label the first (measured) point
+        ax.annotate(label, (xs[0], ys[0]), xytext=(4, dy), textcoords="offset points",
                     fontsize=7, color=TEXT, va="center")  # fmt: skip
     for ref in conf["race_reference_policies"]:
         y = pols[ref]["realtime"]["in_dist"]["summary"]["distance_mean"]
@@ -84,7 +85,7 @@ def race_figure(race: dict, conf: dict, path: Path) -> None:
                   color=TEXT2)  # fmt: skip
     ax.set_ylabel("mean distance (rows, max 300)", fontsize=8, color=TEXT2)
     ax.set_ylim(0, 310)
-    ax.legend(fontsize=7, frameon=False, loc="lower left")
+    ax.legend(fontsize=7, frameon=False, loc="center right")
     ax.set_title("Real-time race: fine-tuned Laya vs thinking time", fontsize=10, color=TEXT)
     _style(ax)
     fig.tight_layout()

@@ -1,0 +1,30 @@
+# uv run python -m lanerunner.render.demo --config configs/render/demo.yaml
+# Stage 6 demo: real-time play, chase-camera 3D. Levels chosen by a fixed rule from the race run
+# runs/20261205-092453_stage6_race (laya_ft_mps, in-dist), not by eye:
+#   500009 = fine-tuned distance nearest the median (230 vs median 215)  -> also the GIF level
+#   500006 = first level the fine-tuned model finishes (300 rows)
+#   500031 = its earliest death (17 rows)
+name: demo
+seed: 0
+data_config: configs/data/stage2.yaml
+split_like: test
+html_level_seeds: [500009, 500006, 500031]
+level_notes: {500009: "500009 (median level)", 500006: "500006 (fine-tuned finishes)", 500031: "500031 (fine-tuned's earliest crash)"}
+gif_level_seed: 500009
+gif_policies: [laya_zeroshot, laya_ft_mps, planner_h10]
+html_template: src/lanerunner/render/replay_template.html
+panel_px: [360, 300]
+subframes: 2        # interpolated frames per tick in the GIF
+fps: 12             # GIF playback: 12 / 2 = 6 ticks/s (the real game runs 4 -> 7 ticks/s here)
+max_ticks: 240      # GIF length cap (the HTML always plays whole levels)
+labels:
+  laya_zeroshot: "Laya zero-shot (MPS)"
+  laya_ft_mps: "Laya fine-tuned (MPS)"
+  laya_ft_cpu: "Laya fine-tuned (CPU)"
+  planner_h10: "Planner, 10-row search"
+policies:
+  - {name: laya_zeroshot, kind: laya, rep: r2, model: convaiinnovations/laya, device: mps, batch_size: 32}
+  - {name: laya_ft_mps, kind: laya, rep: r2, model: runs/20261204-165938_train_r2_dagger/checkpoint, calibration: runs/20261204-230652_calibrate_r2_dagger/calibration.json, device: mps, batch_size: 32}
+  - {name: laya_ft_cpu, kind: laya, rep: r2, model: runs/20261204-165938_train_r2_dagger/checkpoint, calibration: runs/20261204-230652_calibrate_r2_dagger/calibration.json, device: cpu, batch_size: 32}
+  - {name: planner_h10, kind: planner}
+webp_quality: 80   # animated WebP copy of the GIF

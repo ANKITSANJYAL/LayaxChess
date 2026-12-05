@@ -2,8 +2,10 @@
 
 Plays the configured policies on the same unseen levels in real-time mode (the world keeps moving
 while a policy thinks) and writes into runs/<id>/:
-- demo.gif: one level, the policies side by side, one frame per tick (a finished player freezes);
-- replay.html: a static, self-contained page (no network) that replays every configured level.
+- demo.gif: one level, chase-camera 3D panels side by side (render/scene3d.py), `subframes`
+  interpolated frames per tick; a finished player freezes;
+- replay.html: a static, self-contained page (no network, no libraries) that replays every
+  configured level in the same 3D view, smoothly, at the game's real tick rate.
 Frames on which a policy is still thinking (a stale tick: the runner gets no new input) are marked.
 """
 
@@ -15,7 +17,7 @@ import random
 from dataclasses import replace
 
 import numpy as np
-from PIL import Image, ImageDraw
+from PIL import Image
 
 from lanerunner.data.build import game_for
 from lanerunner.eval.policies import make_policy
@@ -24,10 +26,9 @@ from lanerunner.game.levels import generate_level
 from lanerunner.game.rules import ACTION_NAMES, REPO_ROOT, Action, GameConfig
 from lanerunner.obs.window import SYMBOLS, WindowPolicy
 from lanerunner.planner.search import Decision
-from lanerunner.render.frames import BG, TEXT, render_frame, save_gif
+from lanerunner.render.frames import save_gif
+from lanerunner.render.scene3d import render_scene
 from lanerunner.runlog import Run, load_yaml
-
-STALE_RGB = (240, 180, 60)
 
 
 def timeline(res: PlayResult) -> list[tuple]:
@@ -45,32 +46,34 @@ def timeline(res: PlayResult) -> list[tuple]:
     return out
 
 
-def panel(frame: tuple, title: str, level, cfg: GameConfig, cell: int) -> Image.Image:
-    st, dec, stale = frame
-    img = render_frame(level, st, dec, cfg, cell)
-    out = Image.new("RGB", (img.width, img.height + cell // 2), BG)
-    out.paste(img, (0, cell // 2))
-    d = ImageDraw.Draw(out)
-    d.text((4, 4), title, fill=TEXT)
-    if stale:
-        d.text((img.width // 2, 4), "thinking... (no input)", fill=STALE_RGB)
-    return out
+def scene(tl: list[tuple], j: int, frac: float, title: str, level, cfg, size) -> Image.Image:
+    """Frame `j` of a timeline, `frac` of the way to frame j+1 (frozen once the timeline ends)."""
+    j = min(j, len(tl) - 1)
+    st, dec, stale = tl[j]
+    nxt = tl[j + 1][0] if j + 1 < len(tl) else None
+    probs = dec.probs if dec is not None else None
+    action = ACTION_NAMES[int(dec.action)] if probs is not None else None
+    lat = 1000 * dec.latency_s if dec is not None else None
+    hud = {"title": title, "stale": stale, "latency_ms": lat}
+    return render_scene(level, st, nxt, frac, probs, action, hud, cfg, size)
 
 
 def side_by_side(level, results: dict[str, PlayResult], cfg: GameConfig, conf: dict) -> list:
+    """3D panels side by side; `subframes` interpolated frames per tick for smooth motion."""
     lines = {name: timeline(r) for name, r in results.items()}
-    n = min(conf["max_frames"], max(len(t) for t in lines.values()))
+    n = min(conf["max_ticks"], max(len(t) for t in lines.values()))
+    size, sub = tuple(conf["panel_px"]), conf["subframes"]
     frames = []
     for j in range(n):
-        tiles = [
-            panel(t[min(j, len(t) - 1)], name, level, cfg, conf["cell_px"])
-            for name, t in lines.items()
-        ]
-        w, h = tiles[0].size
-        img = Image.new("RGB", (w * len(tiles), h), (0, 0, 0))
-        for k, t in enumerate(tiles):
-            img.paste(t, (k * w, 0))
-        frames.append(img)
+        for k in range(sub):
+            tiles = [
+                scene(t, j, k / sub, conf["labels"].get(name, name), level, cfg, size)
+                for name, t in lines.items()
+            ]
+            img = Image.new("RGB", (size[0] * len(tiles) + 4 * (len(tiles) - 1), size[1]))
+            for i, t in enumerate(tiles):
+                img.paste(t, (i * (size[0] + 4), 0))
+            frames.append(img)
     return frames
 
 
@@ -84,6 +87,7 @@ def replay_record(level, res: PlayResult, cfg: GameConfig) -> dict:
     frames = []
     for st, dec, stale in timeline(res):
         f = {"t": st.tick, "lane": st.lane, "mode": st.mode.name.lower(), "alive": st.alive}
+        f["r"] = round(cfg.tick_rate(st.tick), 3)  # real-time playback speed (ticks/s)
         f["coins"], f["stale"] = st.coins, stale
         if dec is not None:
             f["lat"] = round(1000 * dec.latency_s, 2)
@@ -104,7 +108,16 @@ def main() -> None:
     data_conf = load_yaml(REPO_ROOT / conf["data_config"])
     _, cfg = game_for(data_conf, conf["split_like"])
     seeds = conf["html_level_seeds"]
-    replay: dict = {"actions": ACTION_NAMES, "view": cfg.view, "levels": {}}
+    replay: dict = {
+        "actions": ACTION_NAMES,
+        "view": cfg.view,
+        "n_lanes": cfg.n_lanes,
+        "length": cfg.level_rows,
+        "labels": conf["labels"],
+        "level_notes": {str(k): v for k, v in conf["level_notes"].items()},
+        "level_order": [str(x) for x in seeds],  # JS objects reorder number-like keys
+        "levels": {},
+    }
     for spec in conf["policies"]:
         pol = WindowPolicy(make_policy(spec, cfg), cfg)
         for seed in seeds:
@@ -115,8 +128,17 @@ def main() -> None:
     gif_seed = str(conf["gif_level_seed"])
     gif_runs = replay["levels"][gif_seed]
     level = next(iter(gif_runs.values()))[0]
-    frames = side_by_side(level, {n: r for n, (_, r) in gif_runs.items()}, cfg, conf)
-    save_gif(frames, run.dir / "demo.gif", conf["fps"])
+    gif_pols = {n: r for n, (_, r) in gif_runs.items() if n in conf["gif_policies"]}
+    frames = side_by_side(level, gif_pols, cfg, conf)
+    save_gif(frames, run.dir / "demo.gif", conf["fps"])  # fps = subframes x ticks/s
+    frames[0].save(  # same frames as animated WebP: a fraction of the GIF's size
+        run.dir / "demo.webp",
+        save_all=True,
+        append_images=frames[1:],
+        duration=int(1000 / conf["fps"]),
+        loop=0,
+        quality=conf["webp_quality"],
+    )
     run.log(f"demo.gif: {len(frames)} frames, level {gif_seed}", True)
     for seed, by_pol in replay["levels"].items():
         replay["levels"][seed] = {n: replay_record(lv, r, cfg) for n, (lv, r) in by_pol.items()}

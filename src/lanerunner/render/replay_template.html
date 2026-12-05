@@ -5,114 +5,233 @@
 <title>LaneRunner × Laya: real-time replay</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
-  :root { --bg:#181a21; --fg:#e6e8f0; --mut:#8a90a2; --line:#30343f; --ok:#5adc78; --bad:#f03c3c; --warn:#f0b43c; }
+  :root { --bg:#12141b; --card:#1b1e28; --fg:#eceef5; --mut:#8d93a8; --line:#2c3040; --ok:#5ae178; --bad:#f03c3c; --warn:#f0b43c; --bar:#6e7896; }
   * { box-sizing:border-box; }
-  body { margin:0; background:var(--bg); color:var(--fg); font:14px/1.45 system-ui, -apple-system, sans-serif; }
-  main { max-width:1100px; margin:0 auto; padding:24px; }
-  h1 { font-size:20px; margin:0 0 4px; }
-  p.sub { color:var(--mut); margin:0 0 16px; }
-  .bar { display:flex; gap:12px; align-items:center; flex-wrap:wrap; margin-bottom:16px; }
-  button, select { background:#242833; color:var(--fg); border:1px solid var(--line); border-radius:6px; padding:6px 12px; font:inherit; cursor:pointer; }
-  .players { display:flex; gap:16px; flex-wrap:wrap; }
-  .player { background:#1f222b; border:1px solid var(--line); border-radius:8px; padding:10px; }
-  .player h2 { font-size:14px; margin:0 0 6px; }
-  .info { font-variant-numeric:tabular-nums; color:var(--mut); font-size:12px; min-height:3.2em; }
-  .stale { color:var(--warn); }
-  table { border-collapse:collapse; margin-top:20px; font-variant-numeric:tabular-nums; }
-  th, td { border-bottom:1px solid var(--line); padding:4px 10px; text-align:right; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width:1320px; margin:0 auto; padding:24px 20px 40px; }
+  h1 { font-size:22px; margin:0 0 4px; letter-spacing:.2px; }
+  p.sub { color:var(--mut); margin:0 0 18px; max-width:900px; }
+  .bar { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-bottom:16px; }
+  button, select { background:#252a37; color:var(--fg); border:1px solid var(--line); border-radius:8px; padding:7px 13px; font:inherit; cursor:pointer; }
+  button:hover, select:hover { border-color:#4a5168; }
+  input[type=range] { flex:1; min-width:160px; accent-color:var(--ok); }
+  .clock { font-variant-numeric:tabular-nums; color:var(--mut); min-width:150px; }
+  .players { display:grid; grid-template-columns:repeat(auto-fit, minmax(290px, 1fr)); gap:14px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; overflow:hidden; }
+  .head { display:flex; justify-content:space-between; align-items:baseline; padding:10px 12px 6px; gap:8px; }
+  .name { font-weight:600; }
+  .lat { color:var(--mut); font-size:12px; font-variant-numeric:tabular-nums; white-space:nowrap; }
+  .status { padding:0 12px 8px; font-size:12px; color:var(--mut); font-variant-numeric:tabular-nums; display:flex; justify-content:space-between; }
+  .badge { color:var(--warn); font-weight:600; visibility:hidden; }
+  .dead { color:var(--bad); font-weight:600; }
+  .done { color:var(--ok); font-weight:600; }
+  canvas { display:block; width:100%; aspect-ratio:6/5; }
+  .probs { display:grid; grid-template-columns:repeat(5, 1fr); gap:4px; padding:8px 10px 12px; }
+  .p { position:relative; height:44px; background:#252a37; border-radius:6px; overflow:hidden; }
+  .p i { position:absolute; left:0; right:0; bottom:0; background:var(--bar); transition:height .08s linear; }
+  .p.pick i { background:var(--ok); }
+  .p span { position:absolute; top:3px; left:0; right:0; text-align:center; font-size:11px; z-index:1; }
+  table { border-collapse:collapse; margin-top:22px; font-variant-numeric:tabular-nums; }
+  th, td { border-bottom:1px solid var(--line); padding:5px 12px; text-align:right; }
   th:first-child, td:first-child { text-align:left; }
-  .legend { color:var(--mut); font-size:12px; margin-top:16px; }
+  th { color:var(--mut); font-weight:500; }
+  .legend { color:var(--mut); font-size:12px; margin-top:14px; max-width:900px; }
+  .sw { display:inline-block; width:10px; height:10px; border-radius:2px; margin:0 4px 0 10px; vertical-align:-1px; }
 </style>
 </head>
 <body>
 <main>
   <h1>LaneRunner × Laya: real-time replay</h1>
-  <p class="sub">Unseen levels. The world keeps moving while a policy thinks; orange "thinking" ticks run with no new input.</p>
+  <p class="sub">Unseen levels played in real time: the world keeps moving while a policy thinks. A tick spent thinking runs with no new input (<span style="color:var(--warn)">THINKING</span>). 1× is the game's real speed (4 to 14 ticks per second).</p>
   <div class="bar">
     <label>Level <select id="level"></select></label>
     <button id="play">Pause</button>
-    <button id="back">◀ step</button>
-    <button id="fwd">step ▶</button>
-    <label>Speed <select id="speed"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select></label>
-    <span id="clock" class="info"></span>
+    <button id="restart">Restart</button>
+    <button id="back">◀ tick</button>
+    <button id="fwd">tick ▶</button>
+    <label>Speed <select id="speed"><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="1" selected>1× (real time)</option><option value="2">2×</option></select></label>
+    <input type="range" id="scrub" min="0" max="1" step="0.01" value="0" aria-label="timeline">
+    <span id="clock" class="clock"></span>
   </div>
   <div class="players" id="players"></div>
   <table id="summary"></table>
-  <p class="legend">Grey = wall, red = train, orange bar = low hurdle (jump), blue frame = high gate (duck), yellow dot = coin, green = runner (red ✕ = dead). Bars = the policy's probability for each move; the chosen move is green.</p>
+  <p class="legend">
+    <span class="sw" style="background:#cd4646"></span>train (change lane)
+    <span class="sw" style="background:#9696a2"></span>wall (change lane)
+    <span class="sw" style="background:#eba028"></span>hurdle (jump)
+    <span class="sw" style="background:#50aaf0"></span>gate (duck)
+    <span class="sw" style="background:#fad73c"></span>coin.
+    Bars = the policy's probability for each move at its latest decision; green = the move it played.
+    The planner searches the same 10 visible rows the models see.</p>
 </main>
 <script>
 const DATA = /*REPLAY_DATA*/null;
-const CELL = 30, BAR_W = 90;
-const COL = { '.':'#242730', 'o':'#242730', '_':'#242730', '^':'#242730', '#':'#9696a0', 'T':'#c84646' };
+// --- same projection and geometry as src/lanerunner/render/scene3d.py (keep in step) ---
+const CAM_H = 3.0, CAM_BACK = 4.75, PITCH = 0.20, FOCAL = 1.20, HORIZON = 0.275, LANE_W = 1.0;
+const SKY_TOP = [40, 52, 88], SKY_BOT = [120, 132, 170], GROUND_A = [58, 62, 74], GROUND_B = [66, 70, 84], LINE = [150, 156, 175];
+const COL = { 'T': [205, 70, 70], '#': [150, 150, 162], '_': [235, 160, 40], '^': [80, 170, 240], 'o': [250, 215, 60] };
+const RUNNER = [90, 225, 120], DEAD = [240, 60, 60];
 const $ = id => document.getElementById(id);
-let frame = 0, playing = true, timer = null;
+const mix = (c, d, t) => c.map((v, i) => Math.round(v + (d[i] - v) * t));
+const shade = (c, k) => c.map(v => Math.max(0, Math.min(255, Math.round(v * k))));
+const rgb = c => `rgb(${c[0]},${c[1]},${c[2]})`;
 
-function draw(ctx, rec, f) {
-  const view = DATA.view, w = 3 * CELL, h = (view + 1) * CELL;
-  ctx.fillStyle = '#181a21'; ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
-  for (let i = 0; i <= view; i++) {
-    const row = rec.rows[f.t + i], y = h - (i + 1) * CELL;
-    for (let lane = 0; lane < 3; lane++) {
-      const c = row ? row[lane] : '.', x = lane * CELL;
-      ctx.fillStyle = COL[c] || COL['.']; ctx.fillRect(x + 1, y + 1, CELL - 2, CELL - 2);
-      if (c === '_') { ctx.fillStyle = '#e6a028'; ctx.fillRect(x + 2, y + CELL * .38, CELL - 4, CELL * .24); }
-      if (c === '^') { ctx.strokeStyle = '#50aaf0'; ctx.lineWidth = 3; ctx.strokeRect(x + 4, y + 4, CELL - 8, CELL - 8); }
-      if (c === 'o') { ctx.fillStyle = '#fad73c'; ctx.beginPath(); ctx.arc(x + CELL / 2, y + CELL / 2, CELL / 6, 0, 7); ctx.fill(); }
+function camera(w, h, depth) {
+  const cp = Math.cos(PITCH), sp = Math.sin(PITCH), f = FOCAL * w;
+  return {
+    w, h, f,
+    p(x, y, z) {
+      const dy = y - CAM_H, dz = z + CAM_BACK;
+      const yr = dy * cp + dz * sp, zr = Math.max(0.05, dz * cp - dy * sp);
+      return [w / 2 + f * x / zr, h * HORIZON - f * yr / zr];
+    },
+    fog(c, z) { const t = Math.pow(Math.min(1, Math.max(0, z / depth)), 1.4) * 0.75; return rgb(mix(c, SKY_BOT, t)); },
+  };
+}
+function quad(ctx, cam, pts, fill) {
+  ctx.beginPath();
+  pts.forEach((q, i) => { const [x, y] = cam.p(...q); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); });
+  ctx.closePath(); ctx.fillStyle = fill; ctx.fill();
+}
+function box(ctx, cam, x0, x1, y0, y1, z0, z1, c) {
+  const zc = (z0 + z1) / 2;
+  if (x0 > 0) quad(ctx, cam, [[x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0]], cam.fog(shade(c, 0.62), zc));
+  else if (x1 < 0) quad(ctx, cam, [[x1, y0, z0], [x1, y0, z1], [x1, y1, z1], [x1, y1, z0]], cam.fog(shade(c, 0.62), zc));
+  if (y1 < CAM_H) quad(ctx, cam, [[x0, y1, z0], [x1, y1, z0], [x1, y1, z1], [x0, y1, z1]], cam.fog(shade(c, 1.25), zc));
+  quad(ctx, cam, [[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0]], cam.fog(c, z0));
+}
+function object(ctx, cam, cell, xc, z) {
+  const c = COL[cell];
+  if (cell === 'T') {
+    box(ctx, cam, xc - 0.42, xc + 0.42, 0, 1.45, z - 0.5, z + 0.5, c);
+    quad(ctx, cam, [[xc - 0.3, 0.85, z - 0.5], [xc + 0.3, 0.85, z - 0.5], [xc + 0.3, 1.25, z - 0.5], [xc - 0.3, 1.25, z - 0.5]], cam.fog([40, 50, 70], z));
+  } else if (cell === '#') {
+    box(ctx, cam, xc - 0.45, xc + 0.45, 0, 0.95, z - 0.3, z + 0.3, c);
+  } else if (cell === '_') {
+    for (const px of [xc - 0.42, xc + 0.36]) box(ctx, cam, px, px + 0.06, 0, 0.36, z - 0.05, z + 0.05, shade(c, 0.8));
+    box(ctx, cam, xc - 0.42, xc + 0.42, 0.2, 0.36, z - 0.07, z + 0.07, c);
+  } else if (cell === '^') {
+    for (const px of [xc - 0.45, xc + 0.38]) box(ctx, cam, px, px + 0.07, 0, 1.15, z - 0.06, z + 0.06, shade(c, 0.8));
+    box(ctx, cam, xc - 0.45, xc + 0.45, 0.62, 1.0, z - 0.08, z + 0.08, c);
+  } else if (cell === 'o') {
+    const [x, y] = cam.p(xc, 0.45, z), r = cam.f * 0.14 / (z + CAM_BACK);
+    ctx.beginPath(); ctx.ellipse(x, y, r * 0.7, r, 0, 0, 2 * Math.PI);
+    ctx.fillStyle = cam.fog(c, z); ctx.fill();
+    ctx.lineWidth = Math.max(1, r / 5); ctx.strokeStyle = cam.fog(shade(c, 0.7), z); ctx.stroke();
+  }
+}
+const lift = f => (f.mode === 'air' ? 0.55 : 0);
+function runner(ctx, cam, x, y, duck, alive) {
+  const [sx, sy] = cam.p(x, 0, 0), r = cam.f * 0.3 * LANE_W / Math.hypot(CAM_BACK, CAM_H);
+  ctx.beginPath(); ctx.ellipse(sx, sy, r, r * 0.25, 0, 0, 2 * Math.PI); ctx.fillStyle = '#1e2028'; ctx.fill();
+  const col = alive ? RUNNER : DEAD, h = duck ? 0.42 : 0.85, w = r * (duck ? 1.15 : 0.8);
+  const top = cam.p(x, y + h, 0)[1], bot = cam.p(x, y, 0)[1];
+  ctx.beginPath(); ctx.roundRect(sx - w, top, 2 * w, bot - top, w * 0.8);
+  ctx.fillStyle = rgb(col); ctx.fill(); ctx.lineWidth = Math.max(1, r / 8); ctx.strokeStyle = rgb(shade(col, 0.6)); ctx.stroke();
+  if (!alive) {
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = Math.max(2, r / 5); ctx.beginPath();
+    ctx.moveTo(sx - w, top); ctx.lineTo(sx + w, bot); ctx.moveTo(sx + w, top); ctx.lineTo(sx - w, bot); ctx.stroke();
+  }
+}
+function scene(ctx, w, h, rec, t) {
+  const n = DATA.n_lanes, view = DATA.view, fr = rec.frames;
+  let j = Math.min(Math.floor(t), fr.length - 1), s = fr[j], nx = fr[j + 1];
+  if (!nx || !nx.alive || !s.alive) nx = null;
+  const f = nx ? t - Math.floor(t) : 0;
+  const g = ctx.createLinearGradient(0, 0, 0, h * HORIZON);
+  g.addColorStop(0, rgb(SKY_TOP)); g.addColorStop(1, rgb(SKY_BOT));
+  ctx.fillStyle = rgb(SKY_BOT); ctx.fillRect(0, 0, w, h); ctx.fillStyle = g; ctx.fillRect(0, 0, w, h * HORIZON + 1);
+  const cam = camera(w, h, view + 1), half = n * LANE_W / 2;
+  const xs = [...Array(n).keys()].map(l => (l - (n - 1) / 2) * LANE_W);
+  for (let k = view + 1; k >= -1; k--) {
+    const z0 = k - 0.5 - f, z1 = k + 0.5 - f;
+    quad(ctx, cam, [[-half, 0, z0], [half, 0, z0], [half, 0, z1], [-half, 0, z1]], cam.fog((s.t + k) % 2 ? GROUND_A : GROUND_B, Math.max(0, z0)));
+  }
+  ctx.strokeStyle = rgb(LINE); ctx.lineWidth = 1.5;
+  for (let i = 0; i <= n; i++) {
+    const lx = -half + i * LANE_W, a = cam.p(lx, 0, -1.2), b = cam.p(lx, 0, view + 1);
+    ctx.beginPath(); ctx.moveTo(...a); ctx.lineTo(...b); ctx.stroke();
+  }
+  const e = f * f * (3 - 2 * f);
+  let rx = xs[s.lane], ry = lift(s);
+  if (nx) { rx += (xs[nx.lane] - xs[s.lane]) * e; ry += (lift(nx) - ry) * e; }
+  const order = [...Array(n).keys()].sort((a, b) => Math.abs(xs[b]) - Math.abs(xs[a]));
+  let drawn = false;
+  for (let k = view + 1; k >= 0; k--) {
+    const z = k - f;
+    if (!drawn && z < 0) { runner(ctx, cam, rx, ry, s.mode === 'duck', s.alive); drawn = true; }
+    const row = rec.rows[s.t + k];
+    if (!row) continue;
+    for (const lane of order) {
+      const c = row[lane], taken = c === 'o' && lane === s.lane && z < 0.5;
+      if (c !== '.' && z > -0.6 && !taken) object(ctx, cam, c, xs[lane], z);
     }
   }
-  const x0 = f.lane * CELL, y0 = h - CELL, m = CELL / 5;
-  ctx.fillStyle = f.alive ? '#5adc78' : '#f03c3c';
-  if (f.mode === 'duck') ctx.fillRect(x0 + m / 2, y0 + CELL / 2, CELL - m, CELL / 2 - m);
-  else { ctx.beginPath(); ctx.arc(x0 + CELL / 2, y0 + CELL / 2 - (f.mode === 'air' ? m : 0), CELL / 2 - m, 0, 7); ctx.fill(); }
-  if (!f.alive) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(x0 + 3, y0 + 3); ctx.lineTo(x0 + CELL - 3, y0 + CELL - 3); ctx.moveTo(x0 + CELL - 3, y0 + 3); ctx.lineTo(x0 + 3, y0 + CELL - 3); ctx.stroke(); }
-  const px = w + 12; ctx.font = '12px system-ui'; ctx.textBaseline = 'middle';
-  DATA.actions.forEach((name, i) => {
-    const y = 14 + i * 22;
-    ctx.fillStyle = '#e6e8f0'; ctx.fillText(name, px, y);
-    ctx.strokeStyle = '#30343f'; ctx.strokeRect(px + 44, y - 7, BAR_W, 14);
-    if (f.p) { ctx.fillStyle = f.a === name ? '#5adc78' : '#6e7896'; ctx.fillRect(px + 44, y - 7, BAR_W * f.p[i], 14); }
-  });
+  if (!drawn) runner(ctx, cam, rx, ry, s.mode === 'duck', s.alive);
 }
-
-function render() {
-  const lv = DATA.levels[$('level').value];
-  let maxLen = 0;
-  for (const [name, rec] of Object.entries(lv)) {
-    maxLen = Math.max(maxLen, rec.frames.length);
-    const f = rec.frames[Math.min(frame, rec.frames.length - 1)];
-    draw(document.getElementById('c-' + name).getContext('2d'), rec, f);
-    const status = !f.alive ? 'DEAD' : (f.stale ? '<span class="stale">thinking… (no input)</span>' : f.mode);
-    $('i-' + name).innerHTML = `tick ${f.t} · coins ${f.coins} · ${status}` + (f.lat !== undefined ? `<br>latency ${f.lat} ms` + (f.p ? ` · confidence ${Math.max(...f.p).toFixed(2)}` : '') : '');
-  }
-  $('clock').textContent = `frame ${frame + 1} / ${maxLen}`;
-  return maxLen;
-}
-
+// --- player UI ---
+let T = 0, playing = true, last = null, players = [];
+const level = () => DATA.levels[$('level').value];
+const maxLen = () => Math.max(...Object.values(level()).map(r => r.frames.length));
 function setup() {
-  const lv = DATA.levels[$('level').value];
-  $('players').innerHTML = '';
-  for (const name of Object.keys(lv)) {
-    const d = document.createElement('div'); d.className = 'player';
-    d.innerHTML = `<h2>${name}</h2><canvas id="c-${name}" width="${3 * CELL + 12 + 44 + BAR_W + 4}" height="${(DATA.view + 1) * CELL}"></canvas><div class="info" id="i-${name}"></div>`;
-    $('players').appendChild(d);
+  $('players').innerHTML = ''; players = [];
+  for (const [name, rec] of Object.entries(level())) {
+    const card = document.createElement('div'); card.className = 'card';
+    card.innerHTML = `<div class="head"><span class="name">${DATA.labels[name] || name}</span><span class="lat"></span></div>
+      <div class="status"><span class="st"></span><span class="badge">THINKING… no input</span></div><canvas></canvas>
+      <div class="probs">${DATA.actions.map(a => `<div class="p"><i style="height:0"></i><span>${a}</span></div>`).join('')}</div>`;
+    $('players').appendChild(card);
+    players.push({ name, rec, card, canvas: card.querySelector('canvas'), lastDec: null });
   }
-  const rows = Object.entries(lv).map(([n, r]) => `<tr><td>${n}</td><td>${r.summary.distance}</td><td>${r.summary.coins}</td><td>${r.summary.alive ? 'finished' : 'died (' + (r.summary.death_cause || '') + ')'}</td><td>${r.summary.lost_ticks}</td></tr>`);
-  $('summary').innerHTML = '<tr><th>policy</th><th>distance</th><th>coins</th><th>outcome</th><th>lost ticks</th></tr>' + rows.join('');
-  frame = 0; render();
+  const rows = Object.entries(level()).map(([n, r]) => { const s = r.summary;
+    return `<tr><td>${DATA.labels[n] || n}</td><td>${s.distance}</td><td>${s.coins}</td><td>${s.alive ? 'finished' : 'died (' + (s.death_cause || '') + ')'}</td><td>${s.decisions}</td><td>${s.lost_ticks}</td></tr>`; });
+  $('summary').innerHTML = '<tr><th>policy</th><th>distance</th><th>coins</th><th>outcome</th><th>decisions</th><th>thinking ticks</th></tr>' + rows.join('');
+  T = 0; $('scrub').max = maxLen() - 1; draw();
 }
-
-function tick() {
-  const n = render();
-  if (playing) { frame = frame + 1 < n ? frame + 1 : 0; }
-  timer = setTimeout(tick, 125 / Number($('speed').value));
+function draw() {
+  for (const pl of players) {
+    const cv = pl.canvas, dpr = window.devicePixelRatio || 1, w = cv.clientWidth, h = cv.clientHeight;
+    if (cv.width !== Math.round(w * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
+    const ctx = cv.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    scene(ctx, w, h, pl.rec, T);
+    const fr = pl.rec.frames, j = Math.min(Math.floor(T), fr.length - 1), f = fr[j];
+    let dec = null; for (let i = j; i >= 0; i--) if (fr[i].p) { dec = fr[i]; break; }  // latest finished decision
+    const st = pl.card.querySelector('.st');
+    st.innerHTML = !f.alive ? '<span class="dead">CRASHED</span> at row ' + f.t : (j === fr.length - 1 && f.t >= DATA.length ? '<span class="done">FINISHED</span>' : `row ${f.t} · coins ${f.coins}`);
+    pl.card.querySelector('.badge').style.visibility = f.stale && f.alive ? 'visible' : 'hidden';
+    pl.card.querySelector('.lat').textContent = f.lat !== undefined ? `${f.lat} ms / decision` : '';
+    pl.card.querySelectorAll('.p').forEach((el, i) => {
+      el.classList.toggle('pick', !!dec && dec.a === DATA.actions[i]);
+      el.querySelector('i').style.height = dec ? (100 * dec.p[i]).toFixed(1) + '%' : '0';
+    });
+  }
+  $('clock').textContent = `tick ${Math.floor(T)} / ${maxLen() - 1}`;
+  $('scrub').value = T;
 }
-
-for (const seed of Object.keys(DATA.levels)) { const o = document.createElement('option'); o.value = o.textContent = seed; $('level').appendChild(o); }
-$('level').onchange = setup;
-$('play').onclick = () => { playing = !playing; $('play').textContent = playing ? 'Pause' : 'Play'; };
-$('back').onclick = () => { playing = false; $('play').textContent = 'Play'; frame = Math.max(0, frame - 1); render(); };
-$('fwd').onclick = () => { playing = false; $('play').textContent = 'Play'; frame += 1; render(); };
-setup(); tick();
+function loop(ts) {
+  if (last !== null && playing) {
+    const n = maxLen(), longest = Object.values(level()).find(r => r.frames.length === n);
+    const rate = longest.frames[Math.min(Math.floor(T), n - 1)].r || 4;
+    T += Math.min(0.1, (ts - last) / 1000) * rate * Number($('speed').value);
+    if (T >= n - 1) { T = n - 1; playing = false; $('play').textContent = 'Play'; }
+    draw();
+  }
+  last = ts; requestAnimationFrame(loop);
+}
+for (const seed of DATA.level_order) { const o = document.createElement('option'); o.value = seed; o.textContent = DATA.level_notes[seed] || seed; $('level').appendChild(o); }
+$('level').onchange = () => { setup(); playing = true; $('play').textContent = 'Pause'; };
+$('play').onclick = () => { if (T >= maxLen() - 1) T = 0; playing = !playing; $('play').textContent = playing ? 'Pause' : 'Play'; };
+$('restart').onclick = () => { T = 0; playing = true; $('play').textContent = 'Pause'; draw(); };
+$('back').onclick = () => { playing = false; $('play').textContent = 'Play'; T = Math.max(0, Math.floor(T) - 1); draw(); };
+$('fwd').onclick = () => { playing = false; $('play').textContent = 'Play'; T = Math.min(maxLen() - 1, Math.floor(T) + 1); draw(); };
+$('scrub').oninput = e => { playing = false; $('play').textContent = 'Play'; T = Number(e.target.value); draw(); };
+window.onresize = draw;
+setup();
+const deep = /t=([\d.]+)/.exec(location.hash);  // e.g. replay.html#t=40 opens paused at tick 40
+const lvl = /level=(\d+)/.exec(location.hash);
+if (lvl && DATA.levels[lvl[1]]) { $('level').value = lvl[1]; setup(); }
+if (deep) { T = Math.min(maxLen() - 1, Number(deep[1])); playing = false; $('play').textContent = 'Play'; draw(); }
+requestAnimationFrame(loop);
 </script>
 </body>
 </html>
